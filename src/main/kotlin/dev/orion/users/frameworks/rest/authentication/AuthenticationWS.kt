@@ -17,6 +17,7 @@ package dev.orion.users.frameworks.rest.authentication
 
 import dev.orion.users.adapters.controllers.UserController
 import dev.orion.users.frameworks.rest.ServiceException
+import dev.orion.users.frameworks.rest.authenticationFailure
 import io.quarkus.hibernate.reactive.panache.common.WithSession
 import io.smallrye.mutiny.Uni
 import jakarta.annotation.security.PermitAll
@@ -81,6 +82,10 @@ class AuthenticationWS {
             .onItem()
             .ifNull()
             .failWith(ServiceException("User not found", Response.Status.UNAUTHORIZED))
+            .onFailure()
+            .transform { e ->
+                authenticationFailure(e, "User not found")
+            }
 
     /**
      * Authenticates a user.
@@ -107,15 +112,12 @@ class AuthenticationWS {
             .transform { response ->
                 // Always return LoginResponseDTO complete
                 Response.ok(response).build()
-            }
-            .onFailure()
+            }.onFailure()
             .transform { e ->
-                // controller.login never emits null; any failure here means
-                // the credentials are invalid (wrong password or unknown
-                // e-mail). Both cases are treated the same way (401) to
-                // avoid leaking whether an account exists.
-                val message = e.message ?: "Invalid credentials"
-                throw ServiceException(message, Response.Status.UNAUTHORIZED)
+                // Wrong password and unknown e-mail stay 401 so the API
+                // does not leak whether an account exists. A correct
+                // password with a pending e-mail is 403.
+                authenticationFailure(e, "Invalid credentials")
             }
 
     /**
@@ -143,8 +145,7 @@ class AuthenticationWS {
                 Response.ok(response).build()
             }.onFailure()
             .transform { e ->
-                val message = e.message ?: "Invalid TOTP code"
-                throw ServiceException(message, Response.Status.UNAUTHORIZED)
+                authenticationFailure(e, "Invalid TOTP code")
             }
 
     /**
@@ -207,6 +208,34 @@ class AuthenticationWS {
             .continueWith {
                 val message = "Invalid e-mail or code"
                 throw ServiceException(message, Response.Status.BAD_REQUEST)
+            }.onFailure()
+            .transform { e ->
+                val message = e.message ?: "Unknown error"
+                throw ServiceException(message, Response.Status.BAD_REQUEST)
+            }
+
+    /**
+     * Resends the e-mail validation link. Always returns HTTP 204 for a
+     * well-formed address so the response does not leak whether the account
+     * exists or is already confirmed.
+     *
+     * @param email The e-mail of the user
+     * @return HTTP 204 (No Content)
+     */
+    @POST
+    @PermitAll
+    @Path("/resendValidationEmail")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    @Produces(MediaType.TEXT_PLAIN)
+    @Retry(maxRetries = 1, delay = 2000)
+    fun resendValidationEmail(
+        @RestForm @NotEmpty @Email email: String,
+    ): Uni<Response> =
+        controller
+            .resendValidationEmail(email)
+            .onItem()
+            .transform {
+                Response.noContent().build()
             }.onFailure()
             .transform { e ->
                 val message = e.message ?: "Unknown error"

@@ -17,6 +17,7 @@ package dev.orion.users.frameworks.rest.authentication
 
 import dev.orion.users.adapters.controllers.UserController
 import dev.orion.users.frameworks.rest.ServiceException
+import dev.orion.users.frameworks.rest.authenticationFailure
 import io.quarkus.hibernate.reactive.panache.common.WithSession
 import io.smallrye.mutiny.Uni
 import jakarta.annotation.security.PermitAll
@@ -104,7 +105,6 @@ class TwoFactorAuth {
                 Response.ok(response).build()
             }.onFailure()
             .transform { e ->
-                val message = e.message ?: "Invalid TOTP code"
-                ServiceException(message, Response.Status.UNAUTHORIZED)
+                authenticationFailure(e, "Invalid TOTP code")
             }
 }

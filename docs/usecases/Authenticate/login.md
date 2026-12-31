@@ -13,8 +13,9 @@ This use case is responsible for authenticating a user in the system. The endpoi
 
 * A client sends an e-mail and password.
 * The service validates the input data and verifies if the user exists in the system.
-* If the user exists and has 2FA enabled with `require2FAForBasicLogin` set to `true`, the service returns a `LoginResponseDTO` indicating that 2FA is required.
-* If the user exists and 2FA is not required, the service returns a `LoginResponseDTO` containing the user data and a signed JWT token.
+* If the password is correct but the e-mail is not confirmed (`emailValid` is `false`), the service returns HTTP 403 with the message `Email not validated` and does not issue a token.
+* If the user exists, the e-mail is confirmed, and 2FA is enabled with `require2FAForBasicLogin` set to `true`, the service returns a `LoginResponseDTO` indicating that 2FA is required.
+* If the user exists, the e-mail is confirmed, and 2FA is not required, the service returns a `LoginResponseDTO` containing the user data and a signed JWT token. The token includes the `emailValid` claim.
 
 ### LoginResponseDTO
 
@@ -89,7 +90,7 @@ When the user exists and 2FA is not required, the response contains the authenti
       "hash": "53012a1a-b8ec-40f4-a81e-bc8b97ddab75",
       "name": "Orion",
       "email": "orion@services.dev",
-      "emailValid": false,
+      "emailValid": true,
       "secret2FA": null,
       "using2FA": false
     },
@@ -133,5 +134,5 @@ In this case, the client should:
 
 ## Exceptions
 
-RESTful Web Service layer will return a HTTP 401 (Unauthorized) if the user does not exist or the password is incorrect. If the request is invalid, for example, without the required parameters, the service will return a HTTP 400 (Bad Request).
+RESTful Web Service layer will return HTTP 401 (Unauthorized) if the user does not exist or the password is incorrect. If the password is correct but the e-mail is not confirmed, the service returns HTTP 403 (Forbidden) with the message `Email not validated` and no token. If the request is invalid, for example, without the required parameters, the service will return HTTP 400 (Bad Request). The same 403 rule applies to `/users/login/2fa` and to the deprecated `/users/authenticate` endpoint.
 

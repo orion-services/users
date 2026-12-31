@@ -1,5 +1,14 @@
 # Users change Log
 
+## 0.0.8
+
+- Require a confirmed e-mail before issuing a JWT
+- Return HTTP 403 (`Email not validated`) when the password is correct but the e-mail is still pending
+- Stop issuing a session from `/users/createAuthenticate` until the e-mail is confirmed
+- Add `POST /users/resendValidationEmail` with a uniform HTTP 204 response
+- Include the `emailValid` claim in the JWT
+- Upgrade JaCoCo to 0.8.14 so coverage reports work on Java 25
+
 ## 0.0.7
 
 - Switch to Postgres

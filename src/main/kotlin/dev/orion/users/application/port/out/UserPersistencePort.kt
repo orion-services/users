@@ -41,6 +41,14 @@ interface UserPersistencePort {
         code: String,
     ): User
 
+    /**
+     * Renews the e-mail validation code for a pending account.
+     *
+     * @return the user with the new code, or `null` when the e-mail does not
+     * exist or the account is already validated
+     */
+    suspend fun renewEmailValidationCode(email: String): User?
+
     suspend fun changePassword(
         password: String,
         newPassword: String,

@@ -28,11 +28,13 @@ import java.io.IOException;
  */
 @Provider
 @Priority(1)
-public class CorsFilter implements ContainerResponseFilter {
+public final class CorsFilter implements ContainerResponseFilter {
 
     @Override
-    public void filter(ContainerRequestContext requestContext,
-                       ContainerResponseContext responseContext) throws IOException {
+    public void filter(
+            final ContainerRequestContext requestContext,
+            final ContainerResponseContext responseContext)
+            throws IOException {
         MultivaluedMap<String, Object> headers = responseContext.getHeaders();
 
         // Remover headers CORS existentes para evitar duplicação
@@ -44,15 +46,19 @@ public class CorsFilter implements ContainerResponseFilter {
 
         // Adicionar headers CORS corretos
         String origin = requestContext.getHeaderString("Origin");
-        if (origin != null && (origin.startsWith("http://localhost:") || origin.startsWith("https://localhost:"))) {
+        if (origin != null
+                && (origin.startsWith("http://localhost:")
+                || origin.startsWith("https://localhost:"))) {
             headers.putSingle("Access-Control-Allow-Origin", origin);
         } else {
             headers.putSingle("Access-Control-Allow-Origin", "*");
         }
 
         headers.putSingle("Access-Control-Allow-Credentials", "true");
-        headers.putSingle("Access-Control-Allow-Headers",
-                "origin, content-type, accept, authorization, x-requested-with");
+        headers.putSingle(
+                "Access-Control-Allow-Headers",
+                "origin, content-type, accept, authorization, "
+                        + "x-requested-with");
         headers.putSingle("Access-Control-Allow-Methods",
                 "GET, POST, PUT, DELETE, OPTIONS, HEAD, PATCH");
         headers.putSingle("Access-Control-Max-Age", "3600");

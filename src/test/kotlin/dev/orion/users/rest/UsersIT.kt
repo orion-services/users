@@ -15,13 +15,29 @@
  */
 package dev.orion.users.rest
 
+import dev.orion.users.application.port.out.UserPersistencePort
+import io.quarkus.hibernate.reactive.panache.Panache
+import io.quarkus.mailer.MockMailbox
 import io.quarkus.test.junit.QuarkusTest
+import io.quarkus.vertx.VertxContextSupport
 import io.restassured.RestAssured.given
 import io.restassured.response.ValidatableResponse
+import io.smallrye.mutiny.Uni
+import jakarta.inject.Inject
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import org.hamcrest.CoreMatchers.`is`
+import org.hamcrest.CoreMatchers.nullValue
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNotEquals
+import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Order
 import org.junit.jupiter.api.Test
+import java.util.Base64
 
 /**
  * This class contains test cases for the Users REST API.
@@ -51,6 +67,16 @@ class UsersIT {
     private val unauthorized = 401
 
     /**
+     * The HTTP status code for a forbidden request.
+     */
+    private val forbidden = 403
+
+    /**
+     * The HTTP status code for a successful request with no content.
+     */
+    private val noContent = 204
+
+    /**
      * A password that satisfies PasswordValidator's requirements
      * (8+ chars, uppercase, lowercase and a special character).
      */
@@ -59,6 +85,17 @@ class UsersIT {
     private val paramName = "name"
     private val paramEmail = "email"
     private val paramPassword = "password"
+
+    @Inject
+    lateinit var userPersistence: UserPersistencePort
+
+    @Inject
+    lateinit var mailbox: MockMailbox
+
+    @BeforeEach
+    fun clearMailbox() {
+        mailbox.clear()
+    }
 
     /**
      * Test case for creating a user.
@@ -132,6 +169,17 @@ class UsersIT {
             .then()
             .statusCode(ok)
 
+        given()
+            .`when`()
+            .param(paramEmail, email)
+            .param(paramPassword, password)
+            .post("/users/login")
+            .then()
+            .statusCode(forbidden)
+            .body("authentication.token", nullValue())
+
+        confirmEmail(email)
+
         val response: ValidatableResponse =
             given()
                 .`when`()
@@ -149,6 +197,14 @@ class UsersIT {
                 .jsonPath()
                 .getString("authentication.user.name"),
         )
+        val token =
+            response
+                .extract()
+                .body()
+                .jsonPath()
+                .getString("authentication.token")
+        assertNotNull(token)
+        assertTrue(jwtPayload(token).contains("\"emailValid\":true"))
     }
 
     /**
@@ -282,6 +338,8 @@ class UsersIT {
                 .statusCode(badRequest)
         assertEquals(badRequest, duplicateResponse.extract().statusCode())
 
+        confirmEmail(duplicateEmail)
+
         val loginWithOriginalPassword: ValidatableResponse =
             given()
                 .`when`()
@@ -302,4 +360,172 @@ class UsersIT {
                 .statusCode(unauthorized)
         assertEquals(unauthorized, loginWithNewPassword.extract().statusCode())
     }
+
+    @Test
+    @Order(8)
+    fun createAuthenticateDoesNotIssueSession() {
+        val name = "Orion CreateAuth"
+        val email = "orion.createauth@test.com"
+
+        val response =
+            given()
+                .`when`()
+                .param(paramName, name)
+                .param(paramEmail, email)
+                .param(paramPassword, password)
+                .post("/users/createAuthenticate")
+                .then()
+                .statusCode(ok)
+                .extract()
+
+        assertEquals(email, response.jsonPath().getString("authentication.user.email"))
+        assertFalse(response.jsonPath().getBoolean("authentication.user.emailValid"))
+        assertEquals(null, response.jsonPath().getString("authentication.token"))
+        assertTrue(mailbox.getMailsSentTo(email).isNotEmpty())
+    }
+
+    @Test
+    @Order(9)
+    fun resendValidationEmailForPendingAccount() {
+        val name = "Orion Resend Pending"
+        val email = "orion.resend.pending@test.com"
+
+        given()
+            .`when`()
+            .param(paramName, name)
+            .param(paramEmail, email)
+            .param(paramPassword, password)
+            .post("/users/create")
+            .then()
+            .statusCode(ok)
+
+        val oldCode = validationCode(email)
+        mailbox.clear()
+
+        given()
+            .`when`()
+            .param(paramEmail, email)
+            .post("/users/resendValidationEmail")
+            .then()
+            .statusCode(noContent)
+
+        val newCode = validationCode(email)
+        assertNotEquals(oldCode, newCode)
+        assertTrue(mailbox.getMailsSentTo(email).isNotEmpty())
+
+        given()
+            .`when`()
+            .queryParam(paramEmail, email)
+            .queryParam("code", oldCode)
+            .get("/users/validateEmail")
+            .then()
+            .statusCode(badRequest)
+
+        given()
+            .`when`()
+            .queryParam(paramEmail, email)
+            .queryParam("code", newCode)
+            .get("/users/validateEmail")
+            .then()
+            .statusCode(ok)
+    }
+
+    @Test
+    @Order(10)
+    fun resendValidationEmailForMissingAccountReturnsNoContent() {
+        val email = "orion.resend.missing@test.com"
+
+        given()
+            .`when`()
+            .param(paramEmail, email)
+            .post("/users/resendValidationEmail")
+            .then()
+            .statusCode(noContent)
+
+        assertTrue(mailbox.getMailsSentTo(email).isEmpty())
+    }
+
+    @Test
+    @Order(11)
+    fun resendValidationEmailForConfirmedAccountReturnsNoContent() {
+        val name = "Orion Resend Confirmed"
+        val email = "orion.resend.confirmed@test.com"
+
+        given()
+            .`when`()
+            .param(paramName, name)
+            .param(paramEmail, email)
+            .param(paramPassword, password)
+            .post("/users/create")
+            .then()
+            .statusCode(ok)
+
+        confirmEmail(email)
+        val codeBefore = validationCode(email)
+        mailbox.clear()
+
+        given()
+            .`when`()
+            .param(paramEmail, email)
+            .post("/users/resendValidationEmail")
+            .then()
+            .statusCode(noContent)
+
+        assertEquals(codeBefore, validationCode(email))
+        assertTrue(mailbox.getMailsSentTo(email).isEmpty())
+    }
+
+    @Test
+    @Order(12)
+    fun resendValidationEmailWithInvalidEmail() {
+        given()
+            .`when`()
+            .param(paramEmail, "not-an-email")
+            .post("/users/resendValidationEmail")
+            .then()
+            .statusCode(badRequest)
+    }
+
+    private fun confirmEmail(email: String) {
+        val code = validationCode(email)
+        given()
+            .`when`()
+            .queryParam(paramEmail, email)
+            .queryParam("code", code)
+            .get("/users/validateEmail")
+            .then()
+            .statusCode(ok)
+    }
+
+    private fun validationCode(email: String): String {
+        val user =
+            await { userPersistence.findUserByEmail(email) }
+                ?: throw AssertionError("User not found in persistence: $email")
+        return user.emailValidationCode
+    }
+
+    private fun jwtPayload(token: String): String {
+        val payload = token.split(".")[1]
+        return String(Base64.getUrlDecoder().decode(payload))
+    }
+
+    private fun <T> await(block: suspend () -> T): T =
+        VertxContextSupport
+            .subscribeAndAwait {
+                Panache.withSession {
+                    Uni.createFrom().emitter<Holder<T>> { em ->
+                        CoroutineScope(Dispatchers.Unconfined).launch {
+                            try {
+                                em.complete(Holder(block()))
+                            } catch (e: Throwable) {
+                                em.fail(e)
+                            }
+                        }
+                    }
+                }
+            }.value
+
+    private data class Holder<T>(
+        val value: T,
+    )
 }

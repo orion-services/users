@@ -90,6 +90,11 @@ class UserPersistenceAdapter
             return mapper.toDomain(result)
         }
 
+        override suspend fun renewEmailValidationCode(email: String): User? {
+            val result = renewEmailValidationCodeEntity(email).awaitSuspending()
+            return result?.let { mapper.toDomain(it) }
+        }
+
         override suspend fun changePassword(
             password: String,
             newPassword: String,
@@ -209,6 +214,22 @@ class UserPersistenceAdapter
                                 .onItem()
                                 .transform { u }
                         }
+                }
+
+        private fun renewEmailValidationCodeEntity(email: String): Uni<UserEntity?> =
+            find("email", email)
+                .firstResult<UserEntity>()
+                .onItem()
+                .transformToUni { user ->
+                    if (user == null || user.emailValid) {
+                        Uni.createFrom().nullItem()
+                    } else {
+                        user.setEmailValidationCode()
+                        Panache
+                            .withTransaction { user.persist() }
+                            .onItem()
+                            .transform { user }
+                    }
                 }
 
         private fun validateEmailEntity(

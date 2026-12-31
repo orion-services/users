@@ -149,6 +149,10 @@ export const userApi = {
     })
   },
 
+  resendValidationEmail: (email) => {
+    return api.post('/users/resendValidationEmail', toFormData({ email }))
+  },
+
   // Password Recovery
   recoverPassword: (email) => {
     return api.post('/users/recoverPassword', toFormData({ email }))

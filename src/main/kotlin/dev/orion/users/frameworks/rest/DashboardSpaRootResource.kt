@@ -13,6 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+
 /**
  * Serve o index.html do admin em GET /dashboard (sem barra final).
  * Ficheiros estáticos (/dashboard/assets/...) são servidos pelo Quarkus a partir de META-INF/resources/dashboard/.

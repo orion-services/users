@@ -110,7 +110,7 @@ The service provides the following endpoints:
 ### User Management
 
 - `POST /users/create` - Create a new user. Returns user data in JSON format.
-- `POST /users/createAuthenticate` - Create a new user and authenticate in a single request. Returns LoginResponseDTO with JWT token.
+- `POST /users/createAuthenticate` - Create a new user and send the validation e-mail. Returns LoginResponseDTO with the created user, `emailValid: false` and a null token until the e-mail is confirmed.
 - `PUT /users/update` - Update user information (name, email and/or password). Requires JWT authentication (role: user). Returns LoginResponseDTO with updated token and user. Admins can update any user.
 - `POST /users/delete` - Delete a user. Requires JWT authentication (role: admin).
 - `GET /users/list` - List all users. Requires JWT authentication (role: admin).
@@ -118,13 +118,14 @@ The service provides the following endpoints:
 
 ### Authentication
 
-- `POST /users/login` - Authenticate a user with email and password. Returns LoginResponseDTO. If user has 2FA enabled and `require2FAForBasicLogin` is true, returns `requires2FA: true` indicating that 2FA code is required.
-- `POST /users/login/2fa` - Authenticate with 2FA code after initial login. Returns LoginResponseDTO with JWT token.
-- `POST /users/authenticate` - **(Deprecated)** Authenticate a user. Returns JWT token as plain text. Use `/users/login` instead.
+- `POST /users/login` - Authenticate a user with email and password. Returns LoginResponseDTO. If user has 2FA enabled and `require2FAForBasicLogin` is true, returns `requires2FA: true` indicating that 2FA code is required. If the password is correct but the e-mail is not confirmed, returns HTTP 403 (`Email not validated`) and no token.
+- `POST /users/login/2fa` - Authenticate with 2FA code after initial login. Returns LoginResponseDTO with JWT token. Requires a confirmed e-mail.
+- `POST /users/authenticate` - **(Deprecated)** Authenticate a user. Returns JWT token as plain text. Use `/users/login` instead. Requires a confirmed e-mail.
 
 ### Email Validation
 
 - `GET /users/validateEmail` - Validate user email with validation code sent via email. Query parameters: `email` and `code`. Returns an HTML page confirming the email was validated.
+- `POST /users/resendValidationEmail` - Resend the validation e-mail for a pending account. Always returns HTTP 204 for a well-formed address, whether or not the account exists or is already confirmed. Malformed e-mail returns HTTP 400.
 
 ### Password Recovery
 

@@ -26,28 +26,32 @@ import jakarta.ws.rs.ext.Provider;
  */
 @Provider
 @PreMatching
-public class CorsRequestFilter implements ContainerRequestFilter {
+public final class CorsRequestFilter implements ContainerRequestFilter {
 
     @Override
-    public void filter(ContainerRequestContext requestContext) {
+    public void filter(final ContainerRequestContext requestContext) {
         // Handle preflight requests
         if (requestContext.getRequest().getMethod().equals("OPTIONS")) {
             String origin = requestContext.getHeaderString("Origin");
             Response.ResponseBuilder response = Response.ok();
-            
-            if (origin != null && (origin.startsWith("http://localhost:") || origin.startsWith("https://localhost:"))) {
+
+            if (origin != null
+                    && (origin.startsWith("http://localhost:")
+                    || origin.startsWith("https://localhost:"))) {
                 response.header("Access-Control-Allow-Origin", origin);
             } else {
                 response.header("Access-Control-Allow-Origin", "*");
             }
-            
+
             response.header("Access-Control-Allow-Credentials", "true");
-            response.header("Access-Control-Allow-Headers",
-                    "origin, content-type, accept, authorization, x-requested-with");
+            response.header(
+                    "Access-Control-Allow-Headers",
+                    "origin, content-type, accept, authorization, "
+                            + "x-requested-with");
             response.header("Access-Control-Allow-Methods",
                     "GET, POST, PUT, DELETE, OPTIONS, HEAD, PATCH");
             response.header("Access-Control-Max-Age", "3600");
-            
+
             requestContext.abortWith(response.build());
         }
     }

@@ -24,11 +24,13 @@ import dev.orion.users.adapters.presenters.AuthenticationDTO
 import dev.orion.users.adapters.presenters.LoginResponseDTO
 import dev.orion.users.application.port.`in`.AuthenticateUCI
 import dev.orion.users.application.port.`in`.CreateUserUCI
+import dev.orion.users.application.port.`in`.ResendValidationEmailUCI
 import dev.orion.users.application.port.`in`.SocialAuthUCI
 import dev.orion.users.application.port.`in`.TwoFactorAuthUCI
 import dev.orion.users.application.port.`in`.UpdateUser
 import dev.orion.users.application.port.`in`.WebAuthnUCI
 import dev.orion.users.application.port.out.UserPersistencePort
+import dev.orion.users.domain.model.EmailNotValidatedException
 import dev.orion.users.domain.model.User
 import dev.orion.users.frameworks.mail.MailTemplate
 import io.quarkus.hibernate.reactive.panache.common.WithSession
@@ -52,6 +54,9 @@ class UserController : BasicController() {
 
     @Inject
     lateinit var authenticationUC: AuthenticateUCI
+
+    @Inject
+    lateinit var resendValidationEmailUC: ResendValidationEmailUCI
 
     @Inject
     lateinit var socialAuthUC: SocialAuthUCI
@@ -116,6 +121,18 @@ class UserController : BasicController() {
         }
 
     /**
+     * Renews the validation code of a pending account and sends a new e-mail.
+     * Missing or already validated accounts complete without sending mail.
+     */
+    fun resendValidationEmail(email: String): Uni<Void> =
+        toUniVoid {
+            val pending = resendValidationEmailUC.resendValidationEmail(email)
+            if (pending != null) {
+                sendValidationEmail(userEntityMapper.toEntity(pending)).awaitSuspending()
+            }
+        }
+
+    /**
      * Authenticates the user in the service.
      *
      * @param email    : The user e-mail
@@ -131,6 +148,7 @@ class UserController : BasicController() {
             val domain =
                 userPersistence.authenticate(auth.email!!, auth.password!!)
                     ?: throw IllegalArgumentException("Invalid credentials")
+            requireValidatedEmail(domain)
             generateJWT(domain)
         }
 
@@ -151,6 +169,7 @@ class UserController : BasicController() {
             val domain =
                 userPersistence.authenticate(auth.email!!, auth.password!!)
                     ?: throw IllegalArgumentException("Invalid credentials")
+            requireValidatedEmail(domain)
 
             val response = LoginResponseDTO()
             if (domain.using2FA && domain.require2FAForBasicLogin) {
@@ -167,8 +186,8 @@ class UserController : BasicController() {
         }
 
     /**
-     * Creates a user, generates a Json Web Token and returns a
-     * LoginResponseDTO object.
+     * Creates a user, sends the validation e-mail and returns a
+     * LoginResponseDTO without a session token.
      *
      * @param name     : The user name
      * @param email    : The user e-mail
@@ -184,12 +203,13 @@ class UserController : BasicController() {
             val entity = this@UserController.createUser(name, email, password).awaitSuspending()
 
             val authDto = AuthenticationDTO()
-            authDto.token = generateJWT(entity)
+            authDto.token = null
             authDto.user = entity
 
             val response = LoginResponseDTO()
             response.authentication = authDto
             response.requires2FA = false
+            response.message = EmailNotValidatedException.MESSAGE
             response
         }
 
@@ -334,6 +354,7 @@ class UserController : BasicController() {
             if (!d.using2FA) throw IllegalArgumentException("2FA is not enabled for this user")
             val secret = d.secret2FA ?: throw IllegalArgumentException("2FA secret not found")
             if (code != getTOTPCode(secret)) throw IllegalArgumentException("Invalid TOTP code")
+            requireValidatedEmail(d)
 
             val authDto = AuthenticationDTO()
             authDto.token = generateJWT(d)
@@ -496,6 +517,7 @@ class UserController : BasicController() {
             val credential = credentials.first()
             credential.counter++
             webAuthnCredentialRepository.saveCredential(credential).awaitSuspending()
+            requireValidatedEmail(user)
 
             val authDto = AuthenticationDTO()
             authDto.token = generateJWT(user)
@@ -596,12 +618,26 @@ class UserController : BasicController() {
 
             val response = LoginResponseDTO()
             val dto = AuthenticationDTO()
-            dto.token = generateJWT(userDomain)
             dto.user = userEntityMapper.toEntity(userDomain)
+            if (userDomain.emailValid) {
+                dto.token = generateJWT(userDomain)
+            } else {
+                dto.token = null
+                response.message = EmailNotValidatedException.MESSAGE
+            }
             response.authentication = dto
             response.requires2FA = false
             response
         }
+
+    /**
+     * Refuses to issue a session while the account e-mail is still pending.
+     */
+    private fun requireValidatedEmail(user: User) {
+        if (!user.emailValid) {
+            throw EmailNotValidatedException()
+        }
+    }
 
     /**
      * Updates 2FA settings for a user.

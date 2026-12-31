@@ -38,8 +38,8 @@ import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.UnsupportedEncodingException
-import java.nio.charset.StandardCharsets
 import java.net.URLEncoder
+import java.nio.charset.StandardCharsets
 import java.security.SecureRandom
 import javax.imageio.ImageIO
 import dev.orion.users.domain.model.User as DomainUser
@@ -100,6 +100,7 @@ open class BasicController {
             .claim(Claims.c_hash, user.hash)
             .claim("name", user.name)
             .claim(Claims.email, user.email)
+            .claim("emailValid", user.emailValid)
             .sign()
 
     /** JWT from domain user (same claims as entity). */
@@ -111,6 +112,7 @@ open class BasicController {
             .claim(Claims.c_hash, user.hash)
             .claim("name", user.name)
             .claim(Claims.email, user.email)
+            .claim("emailValid", user.emailValid)
             .sign()
 
     /**

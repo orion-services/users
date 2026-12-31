@@ -24,6 +24,9 @@ import io.quarkus.qute.CheckedTemplate;
 @CheckedTemplate
 public final class MailTemplate {
 
+    private MailTemplate() {
+    }
+
     /**
      * Sends the message to the user with a new password.
      *
