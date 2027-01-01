@@ -68,6 +68,14 @@
                   class="mb-4"
                 ></v-switch>
 
+                <v-text-field
+                  v-model="settings2FA.password"
+                  label="Current password"
+                  type="password"
+                  variant="outlined"
+                  class="mb-4"
+                ></v-text-field>
+
                 <v-btn
                   type="submit"
                   color="primary"
@@ -312,7 +320,8 @@ const settings2FAForm = ref(null)
 const settings2FAValid = ref(false)
 const settings2FA = ref({
   require2FAForBasicLogin: false,
-  require2FAForSocialLogin: false
+  require2FAForSocialLogin: false,
+  password: ''
 })
 const settings2FALoading = ref(false)
 
@@ -422,17 +431,21 @@ const updateEmail = async () => {
       null
     )
     
-    // Update token and user in store from LoginResponseDTO
-    if (response.data?.authentication) {
+    // After an e-mail change the backend returns the user without a token
+    if (response.data?.authentication?.token) {
       const authData = response.data.authentication
       authStore.setAuth(authData.token, authData.user)
+      showMessage('Email updated successfully! A validation email has been sent to the new address.', 'success')
+    } else {
+      authStore.logout()
+      showMessage('Email updated. Confirm the new address, then log in again.', 'warning')
+      router.push('/')
+      return
     }
     
     // Clear form
     updateEmailData.value.newEmail = ''
     updateEmailForm.value?.reset()
-    
-    showMessage('Email updated successfully! A validation email has been sent to the new address.', 'success')
   } catch (error) {
     const message = error.response?.data?.message || error.message || 'Error updating email'
     showMessage(message, 'error')
@@ -484,8 +497,10 @@ const update2FASettings = async () => {
     await userApi.update2FASettings(
       authStore.user.email,
       settings2FA.value.require2FAForBasicLogin,
-      settings2FA.value.require2FAForSocialLogin
+      settings2FA.value.require2FAForSocialLogin,
+      settings2FA.value.password
     )
+    settings2FA.value.password = ''
     
     // Update user object in store if needed
     if (authStore.user) {

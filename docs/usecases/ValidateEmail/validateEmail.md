@@ -15,32 +15,28 @@ This use case is responsible for validating a user's email address using a valid
 * The service validates the input data and verifies if the user exists in the system.
 * The service checks if the validation code matches the code sent to the user's email.
 * If the validation code is correct and the user exists, the service marks the email as validated (`emailValid` set to `true`).
-* The service returns a boolean `true` value indicating successful validation.
+* The service returns a friendly HTML page in Portuguese confirming the e-mail, with the Orion logo. Registration comes from the web interface, so the page tells the user to return there and that the tab can be closed.
+* Query parameters in the confirmation link are URL-encoded, including e-mails that contain `+`.
+* An optional `returnUrl` is accepted for compatibility with existing confirmation links and is ignored by the page.
 
 ## HTTPS endpoints
 
 * /users/validateEmail
   * Method: GET
   * Consumes: text/plain
-  * Produces: text/plain
+  * Produces: text/html
 
 ### Request Example
 
 ```shell
 curl -X GET \
   'http://localhost:8080/users/validateEmail?code=d32c2a8e-ea4b-4260-b4d7-b3e62d8488e1&email=orion%40test.com' \
-  --header 'Accept: text/plain'
+  --header 'Accept: text/html'
 ```
 
 ### Response Example
 
-When the email is successfully validated, the response contains:
-
-```txt
-true
-```
-
-**Note:** The endpoint returns HTTP 200 (OK) with a plain text response containing the boolean value `true` indicating successful validation.
+When the email is successfully validated, the response is an HTML page (HTTP 200, `text/html`) with the Orion logo and a confirmation message. Invalid or expired links return HTTP 400 with a friendly HTML error page, not a raw violation payload.
 
 ## Exceptions
 

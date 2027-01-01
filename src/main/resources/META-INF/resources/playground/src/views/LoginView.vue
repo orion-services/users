@@ -49,6 +49,17 @@
                   color="secondary"
                   block
                   variant="outlined"
+                  :loading="resendLoading"
+                  class="mb-4"
+                  @click="handleResendValidationEmail"
+                >
+                  Resend validation e-mail
+                </v-btn>
+
+                <v-btn
+                  color="secondary"
+                  block
+                  variant="outlined"
                   @click="$router.push('/webauthn')"
                   class="mb-2"
                 >
@@ -173,6 +184,7 @@ const registerValid = ref(false)
 const loginEmail = ref('')
 const loginPassword = ref('')
 const loginLoading = ref(false)
+const resendLoading = ref(false)
 const googleLoading = ref(false)
 
 // Registration form data
@@ -220,23 +232,49 @@ const handleLogin = async () => {
     if (data.requires2FA === true) {
       // User needs 2FA
       localStorage.setItem('pending_email', loginEmail.value)
+      localStorage.setItem('pending_2fa_challenge', data.challengeToken)
       router.push('/2fa?mode=validate')
     } else if (data.token && data.user) {
       // Successful login without 2FA - backend returns AuthenticationDTO directly
       authStore.setAuth(data.token, data.user)
       showMessage('Login successful!')
       router.push('/dashboard')
-    } else if (data.authentication) {
+    } else if (data.authentication?.token) {
       // Fallback: if backend returns LoginResponseDTO without requires2FA
       authStore.setAuth(data.authentication.token, data.authentication.user)
       showMessage('Login successful!')
       router.push('/dashboard')
     }
   } catch (error) {
-    const message = error.response?.data?.message || error.message || 'Error logging in'
-    showMessage(message, 'error')
+    const status = error.response?.status
+    const violation = error.response?.data?.violations?.[0]?.message
+    const message = violation || error.response?.data?.message || error.message || 'Error logging in'
+    if (status === 403) {
+      showMessage('Email not validated. Confirm the link sent to your e-mail or request a new one.', 'warning')
+    } else {
+      showMessage(message, 'error')
+    }
   } finally {
     loginLoading.value = false
+  }
+}
+
+const handleResendValidationEmail = async () => {
+  if (!loginEmail.value) {
+    showMessage('Enter your e-mail to resend the validation link.', 'error')
+    return
+  }
+
+  resendLoading.value = true
+  try {
+    await userApi.resendValidationEmail(loginEmail.value)
+    showMessage('If the account is pending, a new validation e-mail was sent.')
+  } catch (error) {
+    const violation = error.response?.data?.violations?.[0]?.message
+    const message = violation || error.response?.data?.message || error.message || 'Error resending validation e-mail'
+    showMessage(message, 'error')
+  } finally {
+    resendLoading.value = false
   }
 }
 
@@ -252,16 +290,15 @@ const handleRegister = async () => {
     )
     const data = response.data
 
-    // Backend returns LoginResponseDTO with authentication object
-    if (data.authentication) {
+    // Backend returns LoginResponseDTO without a session until the e-mail is confirmed
+    if (data.authentication?.token) {
       authStore.setAuth(data.authentication.token, data.authentication.user)
       showMessage('Registration successful!')
       router.push('/dashboard')
-    } else if (data.token && data.user) {
-      // Fallback for old format (should not happen with current backend)
-      authStore.setAuth(data.token, data.user)
-      showMessage('Registration successful!')
-      router.push('/dashboard')
+    } else if (data.authentication?.user) {
+      loginEmail.value = registerEmail.value
+      tab.value = 'login'
+      showMessage('Registration successful! Confirm the validation e-mail before logging in.', 'warning')
     } else {
       showMessage('Unexpected response format', 'error')
     }
@@ -319,6 +356,7 @@ const handleGoogleLogin = async () => {
             // For simplicity, we'll store the token temporarily and extract email later
             localStorage.setItem('pending_social_login', 'google')
             localStorage.setItem('pending_google_token', response.credential)
+            localStorage.setItem('pending_2fa_challenge', data.challengeToken)
             router.push('/2fa?mode=validate&source=social')
           } else if (data.token && data.user) {
             // Successful login without 2FA - backend returns AuthenticationDTO directly
@@ -363,6 +401,7 @@ const handleGoogleLogin = async () => {
               if (data.requires2FA === true) {
                 localStorage.setItem('pending_social_login', 'google')
                 localStorage.setItem('pending_google_token', tokenResponse.access_token)
+                localStorage.setItem('pending_2fa_challenge', data.challengeToken)
                 router.push('/2fa?mode=validate&source=social')
               } else if (data.token && data.user) {
                 // Successful login without 2FA

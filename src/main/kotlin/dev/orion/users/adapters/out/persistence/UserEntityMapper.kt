@@ -1,6 +1,17 @@
-/**
- * @License
- * Copyright 2025 Orion Services @ https://orion-services.dev
+/*
+ * Copyright 2026 Orion Services.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
  */
 package dev.orion.users.adapters.out.persistence
 
@@ -27,6 +38,7 @@ class UserEntityMapper {
         u.secret2FA = entity.secret2FA
         u.require2FAForBasicLogin = entity.require2FAForBasicLogin
         u.require2FAForSocialLogin = entity.require2FAForSocialLogin
+        u.sessionVersion = entity.sessionVersion
         u.roles.clear()
         entity.roles.forEach { re -> u.addRole(Role(name = re.name)) }
         return u
@@ -49,6 +61,7 @@ class UserEntityMapper {
         e.secret2FA = domain.secret2FA
         e.require2FAForBasicLogin = domain.require2FAForBasicLogin
         e.require2FAForSocialLogin = domain.require2FAForSocialLogin
+        e.sessionVersion = domain.sessionVersion
         e.roles = mutableListOf()
         return e
     }

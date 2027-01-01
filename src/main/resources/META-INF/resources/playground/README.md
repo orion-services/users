@@ -70,12 +70,15 @@ frontend/
 1. Acesse a aba "Cadastro" na página inicial
 2. Preencha nome, email e senha (mínimo 8 caracteres)
 3. Clique em "Cadastrar"
+4. Confirme o e-mail pelo link enviado antes de fazer login
 
 ### Login Simples
 1. Acesse a aba "Login" na página inicial
 2. Preencha email e senha
 3. Clique em "Entrar"
-4. Se o usuário tiver 2FA habilitado, será redirecionado para a página de validação
+4. Se o e-mail ainda não estiver confirmado, o login é recusado até a validação
+5. Use "Resend validation e-mail" para pedir um novo link
+6. Se o usuário tiver 2FA habilitado, será redirecionado para a página de validação
 
 ### Configurar 2FA
 1. Acesse a página de 2FA (`/2fa`)

@@ -12,7 +12,7 @@ This document provides comprehensive instructions for running the Orion Users se
 
 ### Prerequisites
 
-- **Java 21** or higher
+- **Java 25** or higher
 - **Maven** (or use the included `mvnw` wrapper)
 - **Database**: PostgreSQL
 - **Node.js 18+** (for Playground frontend development)
@@ -267,11 +267,11 @@ Package as a single executable JAR:
 ./mvnw package -Dquarkus.package.type=uber-jar
 ```
 
-The application will be in `target/users-0.0.6-runner.jar`.
+The application will be in `target/users-0.0.9-runner.jar`.
 
 Run with:
 ```bash
-java -jar target/users-0.0.6-runner.jar
+java -jar target/users-0.0.9-runner.jar
 ```
 
 ### Native Executable
@@ -282,11 +282,11 @@ Create a native executable:
 ./mvnw package -Pnative
 ```
 
-The executable will be in `target/users-0.0.6-runner`.
+The executable will be in `target/users-0.0.9-runner`.
 
 Run with:
 ```bash
-./target/users-0.0.6-runner
+./target/users-0.0.9-runner
 ```
 
 **Note**: Native compilation requires GraalVM. Use `-Dquarkus.native.container-build=true` for container-based builds.
@@ -343,7 +343,7 @@ For production, consider using:
 - **Check database connection**: Verify database is running and accessible
 - **Check port availability**: Ensure port 8080 is not in use
 - **Check logs**: Review application logs for errors
-- **Verify Java version**: Ensure Java 21+ is installed
+- **Verify Java version**: Ensure Java 25 is installed
 
 ### Database Connection Issues
 

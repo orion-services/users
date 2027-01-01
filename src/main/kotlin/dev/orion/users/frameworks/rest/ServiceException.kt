@@ -1,12 +1,11 @@
-/**
- * @License
- * Copyright 2025 Orion Services @ https://orion-services.dev
+/*
+ * Copyright 2026 Orion Services.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
  *
- * http://www.apache.org/licenses/LICENSE-2.0
+ *     https://www.apache.org/licenses/LICENSE-2.0
  *
  * Unless required by applicable law or agreed to in writing, software
  * distributed under the License is distributed on an "AS IS" BASIS,
@@ -17,6 +16,7 @@
 package dev.orion.users.frameworks.rest
 
 import jakarta.ws.rs.WebApplicationException
+import jakarta.ws.rs.core.MediaType
 import jakarta.ws.rs.core.Response
 import jakarta.ws.rs.core.Response.Status
 
@@ -44,7 +44,8 @@ class ServiceException(
 
             return Response
                 .status(status)
-                .entity(mapOf("violations" to violations))
+                .type(MediaType.APPLICATION_JSON)
+                .entity(mapOf("error" to message, "violations" to violations))
                 .build()
         }
     }

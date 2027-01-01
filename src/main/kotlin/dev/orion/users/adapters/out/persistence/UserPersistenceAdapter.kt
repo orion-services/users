@@ -1,6 +1,17 @@
-/**
- * @License
- * Copyright 2025 Orion Services @ https://orion-services.dev
+/*
+ * Copyright 2026 Orion Services.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
  */
 package dev.orion.users.adapters.out.persistence
 
@@ -79,6 +90,11 @@ class UserPersistenceAdapter
             return mapper.toDomain(result)
         }
 
+        override suspend fun renewEmailValidationCode(email: String): User? {
+            val result = renewEmailValidationCodeEntity(email).awaitSuspending()
+            return result?.let { mapper.toDomain(it) }
+        }
+
         override suspend fun changePassword(
             password: String,
             newPassword: String,
@@ -89,6 +105,18 @@ class UserPersistenceAdapter
         }
 
         override suspend fun recoverPassword(email: String): String = recoverPasswordEntity(email).awaitSuspending()
+
+        override suspend fun setPassword(
+            email: String,
+            newPasswordHash: String,
+        ): User {
+            val user =
+                findUserEntityByEmail(email).awaitSuspending()
+                    ?: throw IllegalArgumentException(userNotFoundError)
+            user.password = newPasswordHash
+            val updated = updateUserEntity(user).awaitSuspending()
+            return mapper.toDomain(updated)
+        }
 
         override suspend fun deleteUser(email: String) {
             deleteUserEntity(email).awaitSuspending()
@@ -133,13 +161,14 @@ class UserPersistenceAdapter
             entity.secret2FA = domain.secret2FA
             entity.require2FAForBasicLogin = domain.require2FAForBasicLogin
             entity.require2FAForSocialLogin = domain.require2FAForSocialLogin
+            entity.sessionVersion = domain.sessionVersion
         }
 
         private fun createUserEntity(u: UserEntity): Uni<UserEntity> =
             checkEmail(u.email ?: "")
                 .onItem()
                 .ifNotNull()
-                .transform { user -> user!! }
+                .transform<UserEntity> { throw IllegalArgumentException("The e-mail already exists") }
                 .onItem()
                 .ifNull()
                 .switchTo {
@@ -198,6 +227,22 @@ class UserPersistenceAdapter
                                 .onItem()
                                 .transform { u }
                         }
+                }
+
+        private fun renewEmailValidationCodeEntity(email: String): Uni<UserEntity?> =
+            find("email", email)
+                .firstResult<UserEntity>()
+                .onItem()
+                .transformToUni { user ->
+                    if (user == null || user.emailValid) {
+                        Uni.createFrom().nullItem()
+                    } else {
+                        user.setEmailValidationCode()
+                        Panache
+                            .withTransaction { user.persist() }
+                            .onItem()
+                            .transform { user }
+                    }
                 }
 
         private fun validateEmailEntity(

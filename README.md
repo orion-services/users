@@ -97,7 +97,7 @@ Or, if you don't have GraalVM installed, you can run the native executable build
 ./mvnw package -Pnative -Dquarkus.native.container-build=true
 ```
 
-You can then execute your native executable with: `./target/users-0.0.6-runner`
+You can then execute your native executable with: `./target/users-0.0.9-runner`
 
 For detailed instructions on building and running containers (JVM and native), see the [Running the Service Documentation](docs/running/Running.md).
 
@@ -110,7 +110,7 @@ The service provides the following endpoints:
 ### User Management
 
 - `POST /users/create` - Create a new user. Returns user data in JSON format.
-- `POST /users/createAuthenticate` - Create a new user and authenticate in a single request. Returns LoginResponseDTO with JWT token.
+- `POST /users/createAuthenticate` - Create a new user and send the validation e-mail. Returns LoginResponseDTO with the created user, `emailValid: false` and a null token until the e-mail is confirmed.
 - `PUT /users/update` - Update user information (name, email and/or password). Requires JWT authentication (role: user). Returns LoginResponseDTO with updated token and user. Admins can update any user.
 - `POST /users/delete` - Delete a user. Requires JWT authentication (role: admin).
 - `GET /users/list` - List all users. Requires JWT authentication (role: admin).
@@ -118,17 +118,23 @@ The service provides the following endpoints:
 
 ### Authentication
 
-- `POST /users/login` - Authenticate a user with email and password. Returns LoginResponseDTO. If user has 2FA enabled and `require2FAForBasicLogin` is true, returns `requires2FA: true` indicating that 2FA code is required.
-- `POST /users/login/2fa` - Authenticate with 2FA code after initial login. Returns LoginResponseDTO with JWT token.
-- `POST /users/authenticate` - **(Deprecated)** Authenticate a user. Returns JWT token as plain text. Use `/users/login` instead.
+- `POST /users/login` - Authenticate a user with email and password. Returns LoginResponseDTO. If user has 2FA enabled and `require2FAForBasicLogin` is true, returns `requires2FA: true` indicating that 2FA code is required. If the password is correct but the e-mail is not confirmed, returns HTTP 403 (`Email not validated`) and no token. Failed attempts are rate-limited per account and IP (HTTP 429 with `Retry-After`).
+- `POST /users/login/2fa` - Authenticate with the `challengeToken` from `/users/login` and a 2FA code. Returns LoginResponseDTO with JWT token. Requires a confirmed e-mail. Failed codes are rate-limited more strictly than password attempts.
+- `POST /users/authenticate` - **(Deprecated)** Authenticate a user. Returns JWT token as plain text. Use `/users/login` instead. Requires a confirmed e-mail.
+- `POST /users/refresh` - Rotate the refresh token and issue a new access token.
+- `POST /users/logout` - Revoke the refresh session and the current access token.
+- `GET /oauth/authorize` and `POST /oauth/token` - Browser login for native clients using Authorization Code + PKCE. See [native client login](docs/usecases/Authenticate/native.md).
 
 ### Email Validation
 
-- `GET /users/validateEmail` - Validate user email with validation code sent via email. Query parameters: `email` and `code`.
+- `GET /users/validateEmail` - Validate user email with validation code sent via email. Query parameters: `email`, `code` and optional `returnUrl`. Returns a friendly HTML page with the Orion logo. Confirmation links URL-encode the e-mail.
+- `POST /users/resendValidationEmail` - Resend the validation e-mail for a pending account. Always returns HTTP 204 for a well-formed address, whether or not the account exists or is already confirmed. Malformed e-mail returns HTTP 400.
 
 ### Password Recovery
 
-- `POST /users/recoverPassword` - Recover user password. Generates a new password and sends it via email. Returns HTTP 204 (No Content).
+- `POST /users/recoverPassword` - Start password recovery. Always returns HTTP 204 for a well-formed e-mail. If the account exists, sends a one-time reset link. The current password stays valid until the user sets a new one. Requests are rate-limited per e-mail and IP.
+- `GET /users/resetPassword` - Show the password reset form for a one-time token.
+- `POST /users/resetPassword` - Set a new password from a one-time token and invalidate active sessions.
 
 ### Social Authentication
 
@@ -139,7 +145,7 @@ The service provides the following endpoints:
 
 - `POST /users/google/2FAuth/qrCode` - Generate QR code for 2FA setup. Requires email and password. Returns PNG image.
 - `POST /users/google/2FAuth/validate` - Validate 2FA TOTP code (standalone validation). Returns LoginResponseDTO with JWT token.
-- `POST /users/2fa/settings` - Update 2FA settings for a user. Requires JWT authentication (role: user). Parameters: `email`, `require2FAForBasicLogin` (optional), `require2FAForSocialLogin` (optional).
+- `POST /users/2fa/settings` - Update 2FA settings for the authenticated user. Requires JWT authentication (role: user) and the current password or a valid TOTP code. Identity comes from the JWT. Parameters: `password` or `totpCode`, `require2FAForBasicLogin` (optional), `require2FAForSocialLogin` (optional).
 
 ### WebAuthn (Biometric/Security Key Authentication)
 
@@ -147,6 +153,10 @@ The service provides the following endpoints:
 - `POST /users/webauthn/register/finish` - Finish WebAuthn registration. Saves credential for the user.
 - `POST /users/webauthn/authenticate/start` - Start WebAuthn authentication process. Returns PublicKeyCredentialRequestOptions as JSON.
 - `POST /users/webauthn/authenticate/finish` - Finish WebAuthn authentication. Returns LoginResponseDTO with JWT token.
+
+`GET /users/list`, `GET /users/by-email` and `POST /users/delete` require the `admin` role.
+
+CORS accepts only the origins listed in `users.cors.origins`. OpenAPI and Swagger UI are disabled in production. The `/dashboard` console requires an administrator token. Validation and unexpected errors return generic JSON without internal parameter names.
 
 For complete API documentation, see the [documentation site](https://users.orion-services.dev).
 

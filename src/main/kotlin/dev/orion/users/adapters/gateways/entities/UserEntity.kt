@@ -1,12 +1,11 @@
-/**
- * @License
- * Copyright 2025 Orion Services @ https://orion-services.dev
+/*
+ * Copyright 2026 Orion Services.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
  *
- * http://www.apache.org/licenses/LICENSE-2.0
+ *     https://www.apache.org/licenses/LICENSE-2.0
  *
  * Unless required by applicable law or agreed to in writing, software
  * distributed under the License is distributed on an "AS IS" BASIS,
@@ -95,6 +94,9 @@ class UserEntity : PanacheEntityBase() {
 
     /** Controls if 2FA is required for social login (Google OAuth). */
     var require2FAForSocialLogin: Boolean = false
+
+    /** Incremented to invalidate every access token issued before the bump. */
+    var sessionVersion: Int = 0
 
     /**
      * User constructor.

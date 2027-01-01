@@ -1,12 +1,11 @@
-/**
- * @License
- * Copyright 2025 Orion Services @ https://orion-services.dev
+/*
+ * Copyright 2026 Orion Services.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
  *
- * http://www.apache.org/licenses/LICENSE-2.0
+ *     https://www.apache.org/licenses/LICENSE-2.0
  *
  * Unless required by applicable law or agreed to in writing, software
  * distributed under the License is distributed on an "AS IS" BASIS,
@@ -17,9 +16,17 @@
 package dev.orion.users.frameworks.rest.authentication
 
 import dev.orion.users.adapters.controllers.UserController
+import dev.orion.users.domain.model.EmailNotValidatedException
+import dev.orion.users.frameworks.rest.ClientAddress
+import dev.orion.users.frameworks.rest.EmailValidationPages
+import dev.orion.users.frameworks.rest.LoginAttemptLimiter
+import dev.orion.users.frameworks.rest.PasswordResetPages
+import dev.orion.users.frameworks.rest.RateLimitedException
 import dev.orion.users.frameworks.rest.ServiceException
+import dev.orion.users.frameworks.rest.authenticationFailure
 import io.quarkus.hibernate.reactive.panache.common.WithSession
 import io.smallrye.mutiny.Uni
+import io.vertx.core.http.HttpServerRequest
 import jakarta.annotation.security.PermitAll
 import jakarta.inject.Inject
 import jakarta.validation.constraints.Email
@@ -31,10 +38,13 @@ import jakarta.ws.rs.POST
 import jakarta.ws.rs.Path
 import jakarta.ws.rs.Produces
 import jakarta.ws.rs.QueryParam
+import jakarta.ws.rs.core.Context
 import jakarta.ws.rs.core.MediaType
 import jakarta.ws.rs.core.Response
+import org.eclipse.microprofile.config.inject.ConfigProperty
 import org.eclipse.microprofile.faulttolerance.Retry
 import org.jboss.resteasy.reactive.RestForm
+import java.time.Duration
 
 /**
  * User API.
@@ -52,6 +62,20 @@ class AuthenticationWS {
     @Inject
     private lateinit var controller: UserController
 
+    /** Sliding-window limiter for password and 2FA attempts. */
+    @Inject
+    private lateinit var limiter: LoginAttemptLimiter
+
+    /** Incoming HTTP request, used to resolve the client IP. */
+    @Context
+    private lateinit var httpRequest: HttpServerRequest
+
+    @Inject
+    private lateinit var sessionCookies: dev.orion.users.frameworks.rest.SessionCookies
+
+    @ConfigProperty(name = "users.password.reset.min-delay-ms", defaultValue = "150")
+    var passwordResetMinDelayMs: Long = 150
+
     /**
      * @deprecated This method is deprecated and will be removed in a future
      * release. Please, use the login method instead.
@@ -68,20 +92,32 @@ class AuthenticationWS {
     @PermitAll
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.TEXT_PLAIN)
-    @Retry(maxRetries = 1, delay = 2000)
     @Deprecated("Use login method instead", ReplaceWith("login(email, password)"))
     fun authenticate(
         @RestForm @NotEmpty @Email email: String,
         @RestForm @NotEmpty password: String,
-    ): Uni<String> =
-        controller
-            .authenticate(email, password)
-            .onItem()
-            .ifNotNull()
-            .transform { jwt -> jwt }
-            .onItem()
-            .ifNull()
-            .failWith(ServiceException("User not found", Response.Status.UNAUTHORIZED))
+    ): Uni<String> {
+        val ip = ClientAddress.from(httpRequest)
+        limiter.check(LoginAttemptLimiter.Kind.LOGIN, ip, email)
+        return withDelay(LoginAttemptLimiter.Kind.LOGIN, ip, email) {
+            controller
+                .authenticate(email, password)
+                .onItem()
+                .ifNotNull()
+                .transform { jwt -> jwt }
+                .onItem()
+                .ifNull()
+                .failWith(ServiceException("User not found", Response.Status.UNAUTHORIZED))
+                .onItem()
+                .invoke { _: String ->
+                    limiter.recordSuccess(LoginAttemptLimiter.Kind.LOGIN, ip, email)
+                }.onFailure()
+                .transform { e ->
+                    recordAuthFailure(LoginAttemptLimiter.Kind.LOGIN, ip, email, e)
+                    authenticationFailure(e, "User not found")
+                }
+        }
+    }
 
     /**
      * Authenticates a user.
@@ -97,31 +133,36 @@ class AuthenticationWS {
     @PermitAll
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    @Retry(maxRetries = 1, delay = 2000)
     fun login(
         @RestForm @NotEmpty @Email email: String,
         @RestForm @NotEmpty password: String,
-    ): Uni<Response> =
-        controller
-            .login(email, password)
-            .onItem().ifNotNull()
+        @RestForm session: String?,
+    ): Uni<Response> {
+        val ip = ClientAddress.from(httpRequest)
+        limiter.check(LoginAttemptLimiter.Kind.LOGIN, ip, email)
+        return withDelay(LoginAttemptLimiter.Kind.LOGIN, ip, email) {
+            controller
+                .login(email, password)
+                .onItem()
                 .transform { response ->
-                    // Always return LoginResponseDTO complete
-                    Response.ok(response).build()
+                    limiter.recordSuccess(LoginAttemptLimiter.Kind.LOGIN, ip, email)
+                    sessionResponse(response, session)
+                }.onFailure()
+                .transform { e ->
+                    recordAuthFailure(LoginAttemptLimiter.Kind.LOGIN, ip, email, e)
+                    // Wrong password and unknown e-mail stay 401 so the API
+                    // does not leak whether an account exists. A correct
+                    // password with a pending e-mail is 403.
+                    authenticationFailure(e, "Invalid credentials")
                 }
-            .onItem().ifNull()
-                .failWith(ServiceException("User not found", Response.Status.UNAUTHORIZED))
-                .onFailure()
-                    .transform { e ->
-                        val message = e.message ?: "Unknown error"
-                        throw ServiceException(message, Response.Status.BAD_REQUEST)
-                    }
+        }
+    }
 
     /**
      * Authenticates a user with 2FA code.
      *
-     * @param email The email of the user
-     * @param code  The TOTP code
+     * @param challengeToken Single-use challenge issued after a successful password login
+     * @param code           The TOTP code
      * @return The LoginResponseDTO with JWT token
      * @throws A ServiceException if validation fails
      */
@@ -130,21 +171,26 @@ class AuthenticationWS {
     @PermitAll
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    @Retry(maxRetries = 1, delay = 2000)
     fun loginWith2FA(
-        @RestForm @NotEmpty @Email email: String,
+        @RestForm @NotEmpty challengeToken: String,
         @RestForm @NotEmpty code: String,
-    ): Uni<Response> =
-        controller
-            .validate2FACode(email, code)
-            .onItem()
-            .transform { response ->
-                Response.ok(response).build()
-            }.onFailure()
-            .transform { e ->
-                val message = e.message ?: "Invalid TOTP code"
-                throw ServiceException(message, Response.Status.UNAUTHORIZED)
-            }
+    ): Uni<Response> {
+        val ip = ClientAddress.from(httpRequest)
+        limiter.check(LoginAttemptLimiter.Kind.TWO_FACTOR, ip, challengeToken)
+        return withDelay(LoginAttemptLimiter.Kind.TWO_FACTOR, ip, challengeToken) {
+            controller
+                .validate2FACode(challengeToken, code)
+                .onItem()
+                .transform { response ->
+                    limiter.recordSuccess(LoginAttemptLimiter.Kind.TWO_FACTOR, ip, challengeToken)
+                    Response.ok(response).build()
+                }.onFailure()
+                .transform { e ->
+                    recordAuthFailure(LoginAttemptLimiter.Kind.TWO_FACTOR, ip, challengeToken, e)
+                    authenticationFailure(e, "Invalid TOTP code")
+                }
+        }
+    }
 
     /**
      * Creates and authenticates a user.
@@ -183,53 +229,52 @@ class AuthenticationWS {
      *
      * @param email The e-mail of the user
      * @param code  The code sent to the user
-     * @return true if was possible to validate the e-mail
+     * @return an HTML page confirming the e-mail was validated
      * @throws Bad request if the the em-mail or code is invalid
      */
     @GET
     @PermitAll
     @Path("/validateEmail")
     @Consumes(MediaType.TEXT_PLAIN)
-    @Produces(MediaType.TEXT_PLAIN)
+    @Produces(MediaType.TEXT_HTML)
     @WithSession
     fun validateEmail(
         @QueryParam("email") @NotEmpty email: String,
         @QueryParam("code") @NotEmpty code: String,
+        @QueryParam("returnUrl") returnUrl: String?,
     ): Uni<Response> =
         controller
             .validateEmail(email, code)
             .onItem()
             .ifNotNull()
-            .transform { Response.ok(true).build() }
+            .transform { EmailValidationPages.success(email) }
             .onItem()
             .ifNull()
-            .continueWith {
-                val message = "Invalid e-mail or code"
-                throw ServiceException(message, Response.Status.BAD_REQUEST)
-            }.onFailure()
-            .transform { e ->
-                val message = e.message ?: "Unknown error"
-                throw ServiceException(message, Response.Status.BAD_REQUEST)
+            .continueWith { EmailValidationPages.error() }
+            .onFailure()
+            .recoverWithItem { _: Throwable ->
+                EmailValidationPages.error()
             }
 
     /**
-     * Recovers the password of a user. Generates a new password and sends it via email.
+     * Resends the e-mail validation link. Always returns HTTP 204 for a
+     * well-formed address so the response does not leak whether the account
+     * exists or is already confirmed.
      *
      * @param email The e-mail of the user
-     * @return HTTP 204 (No Content) if successful
-     * @throws Bad request if the email is invalid or user not found
+     * @return HTTP 204 (No Content)
      */
     @POST
     @PermitAll
-    @Path("/recoverPassword")
+    @Path("/resendValidationEmail")
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.TEXT_PLAIN)
     @Retry(maxRetries = 1, delay = 2000)
-    fun recoverPassword(
+    fun resendValidationEmail(
         @RestForm @NotEmpty @Email email: String,
     ): Uni<Response> =
         controller
-            .recoverPassword(email)
+            .resendValidationEmail(email)
             .onItem()
             .transform {
                 Response.noContent().build()
@@ -238,4 +283,132 @@ class AuthenticationWS {
                 val message = e.message ?: "Unknown error"
                 throw ServiceException(message, Response.Status.BAD_REQUEST)
             }
+
+    /**
+     * Starts password recovery. Always returns HTTP 204 for a well-formed
+     * address so the response does not leak whether the account exists.
+     *
+     * @param email The e-mail of the user
+     * @return HTTP 204 (No Content)
+     */
+    @POST
+    @PermitAll
+    @Path("/recoverPassword")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    @Produces(MediaType.TEXT_PLAIN)
+    fun recoverPassword(
+        @RestForm @NotEmpty @Email email: String,
+    ): Uni<Response> {
+        val ip = ClientAddress.from(httpRequest)
+        limiter.check(LoginAttemptLimiter.Kind.RECOVER, ip, email)
+        limiter.recordFailure(LoginAttemptLimiter.Kind.RECOVER, ip, email)
+        val started = System.currentTimeMillis()
+        return controller
+            .recoverPassword(email)
+            .chain { _ ->
+                val remaining = passwordResetMinDelayMs - (System.currentTimeMillis() - started)
+                if (remaining > 0) {
+                    Uni
+                        .createFrom()
+                        .voidItem()
+                        .onItem()
+                        .delayIt()
+                        .by(Duration.ofMillis(remaining))
+                } else {
+                    Uni.createFrom().voidItem()
+                }
+            }.onItem()
+            .transform {
+                Response.noContent().build()
+            }.onFailure()
+            .transform { e ->
+                if (e is RateLimitedException) {
+                    e
+                } else {
+                    ServiceException("Unable to process request", Response.Status.BAD_REQUEST)
+                }
+            }
+    }
+
+    /**
+     * Shows the password reset form for a one-time token.
+     */
+    @GET
+    @PermitAll
+    @Path("/resetPassword")
+    @Produces(MediaType.TEXT_HTML)
+    fun resetPasswordForm(
+        @QueryParam("token") token: String?,
+    ): Uni<Response> =
+        controller
+            .resetPasswordPage(token)
+            .onFailure()
+            .recoverWithItem { _: Throwable -> PasswordResetPages.error() }
+
+    /**
+     * Sets a new password from a one-time reset token.
+     */
+    @POST
+    @PermitAll
+    @Path("/resetPassword")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    @Produces(MediaType.TEXT_HTML)
+    fun resetPassword(
+        @RestForm @NotEmpty token: String,
+        @RestForm @NotEmpty newPassword: String,
+    ): Uni<Response> =
+        controller
+            .resetPassword(token, newPassword)
+            .onItem()
+            .transform { PasswordResetPages.success() }
+            .onFailure()
+            .recoverWithItem { _: Throwable -> PasswordResetPages.error() }
+
+    private fun sessionResponse(
+        body: dev.orion.users.adapters.presenters.LoginResponseDTO,
+        session: String?,
+    ): Response {
+        val builder = Response.ok(body)
+        val authentication = body.authentication
+        if (session == "cookie" && authentication?.token != null && authentication.refreshToken != null) {
+            sessionCookies.issue(authentication.token!!, authentication.refreshToken!!).forEach {
+                builder.cookie(it)
+            }
+        }
+        return builder.build()
+    }
+
+    private fun <T> withDelay(
+        kind: LoginAttemptLimiter.Kind,
+        ip: String,
+        account: String,
+        block: () -> Uni<T>,
+    ): Uni<T> {
+        val delayMs = limiter.delayMillis(kind, ip, account)
+        if (delayMs <= 0) {
+            return block()
+        }
+        return Uni
+            .createFrom()
+            .voidItem()
+            .onItem()
+            .delayIt()
+            .by(Duration.ofMillis(delayMs))
+            .chain { _ -> block() }
+    }
+
+    private fun recordAuthFailure(
+        kind: LoginAttemptLimiter.Kind,
+        ip: String,
+        account: String,
+        error: Throwable,
+    ) {
+        if (error is RateLimitedException || error is EmailNotValidatedException) {
+            return
+        }
+        if (error.cause is EmailNotValidatedException) {
+            return
+        }
+        limiter.recordFailure(kind, ip, account)
+    }
 }
