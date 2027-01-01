@@ -153,6 +153,10 @@ The service provides the following endpoints:
 - `POST /users/webauthn/authenticate/start` - Start WebAuthn authentication process. Returns PublicKeyCredentialRequestOptions as JSON.
 - `POST /users/webauthn/authenticate/finish` - Finish WebAuthn authentication. Returns LoginResponseDTO with JWT token.
 
+`GET /users/list`, `GET /users/by-email` and `POST /users/delete` require the `admin` role.
+
+CORS accepts only the origins listed in `users.cors.origins`. OpenAPI and Swagger UI are disabled in production. The `/dashboard` console requires an administrator token. Validation and unexpected errors return generic JSON without internal parameter names.
+
 For complete API documentation, see the [documentation site](https://users.orion-services.dev).
 
 ## Update User Endpoint

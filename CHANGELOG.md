@@ -7,6 +7,7 @@
 - URL-encode e-mail confirmation links and show friendly HTML success and error pages
 - Issue 15-minute access tokens with rotating refresh tokens, optional HttpOnly cookies, and logout revocation
 - Replace password recovery with a uniform response and a one-time reset link that invalidates sessions
+- Restrict CORS to an explicit origin list, hide OpenAPI in production, limit the dashboard to admins, and return generic JSON errors
 
 ## 0.0.8
 

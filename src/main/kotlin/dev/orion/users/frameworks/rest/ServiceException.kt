@@ -16,6 +16,7 @@
 package dev.orion.users.frameworks.rest
 
 import jakarta.ws.rs.WebApplicationException
+import jakarta.ws.rs.core.MediaType
 import jakarta.ws.rs.core.Response
 import jakarta.ws.rs.core.Response.Status
 
@@ -43,7 +44,8 @@ class ServiceException(
 
             return Response
                 .status(status)
-                .entity(mapOf("violations" to violations))
+                .type(MediaType.APPLICATION_JSON)
+                .entity(mapOf("error" to message, "violations" to violations))
                 .build()
         }
     }
