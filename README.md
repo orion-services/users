@@ -97,7 +97,7 @@ Or, if you don't have GraalVM installed, you can run the native executable build
 ./mvnw package -Pnative -Dquarkus.native.container-build=true
 ```
 
-You can then execute your native executable with: `./target/users-0.0.6-runner`
+You can then execute your native executable with: `./target/users-0.0.9-runner`
 
 For detailed instructions on building and running containers (JVM and native), see the [Running the Service Documentation](docs/running/Running.md).
 
