@@ -18,6 +18,7 @@ package dev.orion.users.frameworks.rest.authentication
 import dev.orion.users.adapters.controllers.UserController
 import dev.orion.users.domain.model.EmailNotValidatedException
 import dev.orion.users.frameworks.rest.ClientAddress
+import dev.orion.users.frameworks.rest.EmailValidationPages
 import dev.orion.users.frameworks.rest.LoginAttemptLimiter
 import dev.orion.users.frameworks.rest.RateLimitedException
 import dev.orion.users.frameworks.rest.ServiceException
@@ -39,6 +40,7 @@ import jakarta.ws.rs.QueryParam
 import jakarta.ws.rs.core.Context
 import jakarta.ws.rs.core.MediaType
 import jakarta.ws.rs.core.Response
+import org.eclipse.microprofile.config.inject.ConfigProperty
 import org.eclipse.microprofile.faulttolerance.Retry
 import org.jboss.resteasy.reactive.RestForm
 import java.time.Duration
@@ -66,6 +68,18 @@ class AuthenticationWS {
     /** Incoming HTTP request, used to resolve the client IP. */
     @Context
     private lateinit var httpRequest: HttpServerRequest
+
+    @ConfigProperty(name = "users.email.return-url", defaultValue = "http://localhost:8080/test")
+    lateinit var emailReturnUrl: String
+
+    @ConfigProperty(
+        name = "users.email.return-url-allowlist",
+        defaultValue = "http://localhost:8080/test,http://localhost:5173",
+    )
+    lateinit var emailReturnUrlAllowlist: String
+
+    @ConfigProperty(name = "users.email.resend-url", defaultValue = "http://localhost:8080/test")
+    lateinit var emailResendUrl: String
 
     /**
      * @deprecated This method is deprecated and will be removed in a future
@@ -232,22 +246,27 @@ class AuthenticationWS {
     fun validateEmail(
         @QueryParam("email") @NotEmpty email: String,
         @QueryParam("code") @NotEmpty code: String,
-    ): Uni<Response> =
-        controller
+        @QueryParam("returnUrl") returnUrl: String?,
+    ): Uni<Response> {
+        val resolvedReturnUrl =
+            EmailValidationPages.resolveReturnUrl(
+                returnUrl,
+                emailReturnUrl,
+                emailReturnUrlAllowlist,
+            )
+        return controller
             .validateEmail(email, code)
             .onItem()
             .ifNotNull()
-            .transform { emailValidatedPage() }
+            .transform { EmailValidationPages.success(resolvedReturnUrl, email) }
             .onItem()
             .ifNull()
-            .continueWith {
-                val message = "Invalid e-mail or code"
-                throw ServiceException(message, Response.Status.BAD_REQUEST)
-            }.onFailure()
-            .transform { e ->
-                val message = e.message ?: "Unknown error"
-                throw ServiceException(message, Response.Status.BAD_REQUEST)
+            .continueWith { EmailValidationPages.error(resolvedReturnUrl, emailResendUrl) }
+            .onFailure()
+            .recoverWithItem { _: Throwable ->
+                EmailValidationPages.error(resolvedReturnUrl, emailResendUrl)
             }
+    }
 
     /**
      * Resends the e-mail validation link. Always returns HTTP 204 for a
@@ -303,24 +322,6 @@ class AuthenticationWS {
                 val message = e.message ?: "Unknown error"
                 throw ServiceException(message, Response.Status.BAD_REQUEST)
             }
-
-    /**
-     * Static confirmation page shown after the e-mail is validated.
-     */
-    private fun emailValidatedPage(): Response {
-        val html =
-            javaClass.classLoader
-                .getResourceAsStream("META-INF/resources/email-validated.html")
-                ?.use { it.readBytes() }
-                ?: throw ServiceException(
-                    "Confirmation page unavailable",
-                    Response.Status.INTERNAL_SERVER_ERROR,
-                )
-        return Response
-            .ok(html)
-            .type("${MediaType.TEXT_HTML};charset=UTF-8")
-            .build()
-    }
 
     private fun <T> withDelay(
         kind: LoginAttemptLimiter.Kind,

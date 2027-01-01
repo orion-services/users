@@ -83,6 +83,10 @@ open class BasicController {
     @ConfigProperty(name = "users.email.validation.url", defaultValue = "http://localhost:8080/users/validateEmail")
     lateinit var validateURL: String
 
+    /** Default URL opened after a successful e-mail confirmation. */
+    @ConfigProperty(name = "users.email.return-url", defaultValue = "http://localhost:8080/test")
+    lateinit var emailReturnUrl: String
+
     /** ModelMapper. */
     protected val mapper: ModelMapper = ModelMapper()
 
@@ -144,8 +148,14 @@ open class BasicController {
     fun sendValidationEmail(user: UserEntity): Uni<UserEntity> {
         val url = StringBuilder()
         url.append(validateURL)
-        url.append("?code=" + user.emailValidationCode)
-        url.append("&email=" + user.email)
+        url.append("?code=")
+        url.append(URLEncoder.encode(user.emailValidationCode, StandardCharsets.UTF_8))
+        url.append("&email=")
+        url.append(URLEncoder.encode(user.email ?: "", StandardCharsets.UTF_8))
+        if (emailReturnUrl.isNotBlank()) {
+            url.append("&returnUrl=")
+            url.append(URLEncoder.encode(emailReturnUrl, StandardCharsets.UTF_8))
+        }
 
         return MailTemplate
             .validateEmail(url.toString())
