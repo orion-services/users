@@ -25,4 +25,8 @@ data class AuthenticationDTO(
     var user: UserEntity? = null,
     /** The authentication token (jwt). */
     var token: String? = null,
+    /** Rotating refresh token. */
+    var refreshToken: String? = null,
+    /** Access token lifetime in seconds. */
+    var expiresIn: Long? = null,
 )

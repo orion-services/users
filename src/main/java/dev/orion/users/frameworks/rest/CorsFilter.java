@@ -16,6 +16,7 @@
 package dev.orion.users.frameworks.rest;
 
 import jakarta.annotation.Priority;
+import jakarta.inject.Inject;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerResponseContext;
 import jakarta.ws.rs.container.ContainerResponseFilter;
@@ -30,6 +31,9 @@ import java.io.IOException;
 @Priority(1)
 public final class CorsFilter implements ContainerResponseFilter {
 
+    @Inject
+    CorsOrigins corsOrigins;
+
     @Override
     public void filter(
             final ContainerRequestContext requestContext,
@@ -37,31 +41,22 @@ public final class CorsFilter implements ContainerResponseFilter {
             throws IOException {
         MultivaluedMap<String, Object> headers = responseContext.getHeaders();
 
-        // Remover headers CORS existentes para evitar duplicação
         headers.remove("Access-Control-Allow-Origin");
         headers.remove("Access-Control-Allow-Credentials");
         headers.remove("Access-Control-Allow-Headers");
         headers.remove("Access-Control-Allow-Methods");
         headers.remove("Access-Control-Max-Age");
 
-        // Adicionar headers CORS corretos
-        String origin = requestContext.getHeaderString("Origin");
-        if (origin != null
-                && (origin.startsWith("http://localhost:")
-                || origin.startsWith("https://localhost:"))) {
-            headers.putSingle("Access-Control-Allow-Origin", origin);
-        } else {
-            headers.putSingle("Access-Control-Allow-Origin", "*");
+        String allowed = corsOrigins.allowedOrigin(requestContext.getHeaderString("Origin"));
+        if (allowed == null) {
+            return;
         }
 
+        headers.putSingle("Access-Control-Allow-Origin", allowed);
         headers.putSingle("Access-Control-Allow-Credentials", "true");
-        headers.putSingle(
-                "Access-Control-Allow-Headers",
-                "origin, content-type, accept, authorization, "
-                        + "x-requested-with");
-        headers.putSingle("Access-Control-Allow-Methods",
-                "GET, POST, PUT, DELETE, OPTIONS, HEAD, PATCH");
+        headers.putSingle("Access-Control-Allow-Headers", CorsOrigins.ALLOW_HEADERS);
+        headers.putSingle("Access-Control-Allow-Methods", CorsOrigins.ALLOW_METHODS);
         headers.putSingle("Access-Control-Max-Age", "3600");
+        headers.putSingle("Vary", "Origin");
     }
 }
-

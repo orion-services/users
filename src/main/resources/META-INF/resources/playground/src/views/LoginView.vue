@@ -232,6 +232,7 @@ const handleLogin = async () => {
     if (data.requires2FA === true) {
       // User needs 2FA
       localStorage.setItem('pending_email', loginEmail.value)
+      localStorage.setItem('pending_2fa_challenge', data.challengeToken)
       router.push('/2fa?mode=validate')
     } else if (data.token && data.user) {
       // Successful login without 2FA - backend returns AuthenticationDTO directly
@@ -355,6 +356,7 @@ const handleGoogleLogin = async () => {
             // For simplicity, we'll store the token temporarily and extract email later
             localStorage.setItem('pending_social_login', 'google')
             localStorage.setItem('pending_google_token', response.credential)
+            localStorage.setItem('pending_2fa_challenge', data.challengeToken)
             router.push('/2fa?mode=validate&source=social')
           } else if (data.token && data.user) {
             // Successful login without 2FA - backend returns AuthenticationDTO directly
@@ -399,6 +401,7 @@ const handleGoogleLogin = async () => {
               if (data.requires2FA === true) {
                 localStorage.setItem('pending_social_login', 'google')
                 localStorage.setItem('pending_google_token', tokenResponse.access_token)
+                localStorage.setItem('pending_2fa_challenge', data.challengeToken)
                 router.push('/2fa?mode=validate&source=social')
               } else if (data.token && data.user) {
                 // Successful login without 2FA

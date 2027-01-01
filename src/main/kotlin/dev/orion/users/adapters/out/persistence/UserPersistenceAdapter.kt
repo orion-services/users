@@ -106,6 +106,18 @@ class UserPersistenceAdapter
 
         override suspend fun recoverPassword(email: String): String = recoverPasswordEntity(email).awaitSuspending()
 
+        override suspend fun setPassword(
+            email: String,
+            newPasswordHash: String,
+        ): User {
+            val user =
+                findUserEntityByEmail(email).awaitSuspending()
+                    ?: throw IllegalArgumentException(userNotFoundError)
+            user.password = newPasswordHash
+            val updated = updateUserEntity(user).awaitSuspending()
+            return mapper.toDomain(updated)
+        }
+
         override suspend fun deleteUser(email: String) {
             deleteUserEntity(email).awaitSuspending()
         }
@@ -149,6 +161,7 @@ class UserPersistenceAdapter
             entity.secret2FA = domain.secret2FA
             entity.require2FAForBasicLogin = domain.require2FAForBasicLogin
             entity.require2FAForSocialLogin = domain.require2FAForSocialLogin
+            entity.sessionVersion = domain.sessionVersion
         }
 
         private fun createUserEntity(u: UserEntity): Uni<UserEntity> =

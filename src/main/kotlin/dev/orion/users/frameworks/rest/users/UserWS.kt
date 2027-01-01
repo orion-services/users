@@ -205,9 +205,14 @@ class UserWS {
      * Updates 2FA settings for a user. Requires authentication via JWT token.
      * Allows the user to configure if 2FA is required for basic login and/or social login.
      *
-     * @param email                    The current email of the user
+     * Identity comes from the JWT. The body e-mail is ignored except to reject
+     * a mismatch. The current password or a valid TOTP code is required.
+     *
+     * @param email                    Optional e-mail; must match the JWT when present
      * @param require2FAForBasicLogin  Whether 2FA is required for basic login (optional, defaults to false)
      * @param require2FAForSocialLogin Whether 2FA is required for social login (optional, defaults to false)
+     * @param password                 Current password
+     * @param totpCode                 Current TOTP code
      * @return The updated user object
      * @throws Bad request if the service was unable to update the settings
      */
@@ -218,9 +223,11 @@ class UserWS {
     @Produces(MediaType.APPLICATION_JSON)
     @Retry(maxRetries = 1, delay = 2000)
     fun update2FASettings(
-        @RestForm @NotEmpty @Email email: String,
+        @RestForm email: String?,
         @RestForm require2FAForBasicLogin: Boolean?,
         @RestForm require2FAForSocialLogin: Boolean?,
+        @RestForm password: String?,
+        @RestForm totpCode: String?,
     ): Uni<Response> {
         // Extract email from JWT token
         val jwtEmail =
@@ -236,7 +243,7 @@ class UserWS {
         val requireSocial = require2FAForSocialLogin ?: false
 
         return controller
-            .update2FASettings(email, requireBasic, requireSocial, jwtEmail)
+            .update2FASettings(email, requireBasic, requireSocial, jwtEmail, password, totpCode)
             .onItem()
             .transform { user -> Response.ok(user).build() }
             .onFailure()

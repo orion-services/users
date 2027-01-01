@@ -1,5 +1,15 @@
 # Users change Log
 
+## Unreleased
+
+- Limit failed login and 2FA attempts per account and IP, returning HTTP 429 with `Retry-After`
+- Require a password or TOTP code to change 2FA settings, and bind `/users/login/2fa` to a challenge issued after the password step
+- URL-encode e-mail confirmation links and show friendly HTML success and error pages
+- Issue 15-minute access tokens with rotating refresh tokens, optional HttpOnly cookies, and logout revocation
+- Replace password recovery with a uniform response and a one-time reset link that invalidates sessions
+- Restrict CORS to an explicit origin list, hide OpenAPI in production, limit the dashboard to admins, and return generic JSON errors
+- Add Authorization Code + PKCE browser login for native clients, with short-lived access tokens and refresh tokens
+
 ## 0.0.8
 
 - Require a confirmed e-mail before issuing a JWT
