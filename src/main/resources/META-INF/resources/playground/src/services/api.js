@@ -113,8 +113,8 @@ export const userApi = {
     return api.post('/users/google/2FAuth/validate', toFormData({ email, code }))
   },
 
-  loginWith2FA: (email, code) => {
-    return api.post('/users/login/2fa', toFormData({ email, code }))
+  loginWith2FA: (challengeToken, code) => {
+    return api.post('/users/login/2fa', toFormData({ challengeToken, code }))
   },
 
   // WebAuthn
@@ -149,6 +149,10 @@ export const userApi = {
     })
   },
 
+  resendValidationEmail: (email) => {
+    return api.post('/users/resendValidationEmail', toFormData({ email }))
+  },
+
   // Password Recovery
   recoverPassword: (email) => {
     return api.post('/users/recoverPassword', toFormData({ email }))
@@ -173,16 +177,18 @@ export const userApi = {
     return api.post('/users/login/google', toFormData({ idToken }))
   },
 
-  loginWithGoogle2FA: (email, code) => {
-    return api.post('/users/login/google/2fa', toFormData({ email, code }))
+  loginWithGoogle2FA: (challengeToken, code) => {
+    return api.post('/users/login/google/2fa', toFormData({ challengeToken, code }))
   },
 
   // 2FA Settings
-  update2FASettings: (email, require2FAForBasicLogin, require2FAForSocialLogin) => {
+  update2FASettings: (email, require2FAForBasicLogin, require2FAForSocialLogin, password, totpCode) => {
     return api.post('/users/2fa/settings', toFormData({ 
       email,
       require2FAForBasicLogin: require2FAForBasicLogin || false,
-      require2FAForSocialLogin: require2FAForSocialLogin || false
+      require2FAForSocialLogin: require2FAForSocialLogin || false,
+      password: password || null,
+      totpCode: totpCode || null
     }))
   }
 }

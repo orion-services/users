@@ -7,7 +7,7 @@ nav_order: 7
 
 ## Update User
 
-This use case is responsible for updating user information (email and/or password) in the system. The endpoint requires JWT authentication and returns a `LoginResponseDTO` containing the updated user data and a new JWT token.
+This use case is responsible for updating user information (email and/or password) in the system. The endpoint requires JWT authentication and returns a `LoginResponseDTO` containing the updated user data. A new JWT token is issued only while `emailValid` remains `true`.
 
 ### Normal flow
 
@@ -114,12 +114,12 @@ curl -X PUT \
 
 ### Response Example
 
-When the user is successfully updated, the response contains the updated user data and a new JWT token:
+When the e-mail is updated, `emailValid` becomes `false`, a validation e-mail is sent to the new address, and the response does not include a usable token:
 
 ```json
 {
   "authentication": {
-    "token": "eyJhbGciOiJSU0EtT0FFUCIsImVuYyI6IkEyNTZHQ00ifQ...",
+    "token": null,
     "user": {
       "hash": "7eba8ef2-426b-446a-9f05-4ab67e71383d",
       "name": "Orion",
@@ -130,11 +130,11 @@ When the user is successfully updated, the response contains the updated user da
     }
   },
   "requires2FA": false,
-  "message": null
+  "message": "Email not validated"
 }
 ```
 
-**Note:** After updating the email, `emailValid` is set to `false` and a validation email is sent to the new email address. The user must validate the new email using the `/users/validateEmail` endpoint.
+**Note:** After updating the email, `emailValid` is set to `false` and a validation email is sent to the new email address. The user must validate the new email using the `/users/validateEmail` endpoint and log in again to receive a JWT. Updates that do not change the e-mail still return a new token.
 
 ## Parameters
 

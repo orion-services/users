@@ -184,8 +184,9 @@ The Google Identity Services script should be included in the `index.html` file:
 
 The Playground provides a comprehensive interface for testing all features of the Orion Users service:
 
-- ✅ **User Registration** - Create new user accounts
-- ✅ **Simple Login** - Email and password authentication
+- ✅ **User Registration** - Create new user accounts and wait for e-mail confirmation
+- ✅ **Simple Login** - Email and password authentication after the e-mail is confirmed
+- ✅ **Resend Validation Email** - Request a new confirmation link for a pending account
 - ✅ **Social Authentication** - Google OAuth2 login
 - ✅ **Two-Factor Authentication (2FA)** - TOTP-based 2FA setup and validation
 - ✅ **WebAuthn** - Biometric and security key authentication

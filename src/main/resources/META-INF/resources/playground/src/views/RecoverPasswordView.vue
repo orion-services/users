@@ -9,7 +9,7 @@
         <v-card-text>
           <v-form ref="recoverForm" v-model="recoverValid" @submit.prevent="handleRecoverPassword">
             <p class="text-body-2 mb-4">
-              Enter your email and we'll send you a new password.
+              Enter your email and we'll send you a link to choose a new password.
             </p>
 
             <v-text-field
@@ -31,7 +31,7 @@
               size="large"
               class="mb-4"
             >
-              Send New Password
+              Send reset link
             </v-btn>
 
             <v-btn
@@ -98,7 +98,7 @@ const handleRecoverPassword = async () => {
   loading.value = true
   try {
     await userApi.recoverPassword(email.value)
-    showMessage('New password sent to your email! Check your inbox.', 'success')
+    showMessage('If an account exists, a reset link was sent. Check your inbox.', 'success')
     // Clear field after success
     email.value = ''
     // Optional: redirect after a few seconds

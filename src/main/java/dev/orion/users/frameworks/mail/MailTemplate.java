@@ -1,12 +1,11 @@
-/**
- * @License
- * Copyright 2025 Orion Services @ https://orion-services.dev
+/*
+ * Copyright 2026 Orion Services.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
  *
- * http://www.apache.org/licenses/LICENSE-2.0
+ *     https://www.apache.org/licenses/LICENSE-2.0
  *
  * Unless required by applicable law or agreed to in writing, software
  * distributed under the License is distributed on an "AS IS" BASIS,
@@ -25,13 +24,16 @@ import io.quarkus.qute.CheckedTemplate;
 @CheckedTemplate
 public final class MailTemplate {
 
+    private MailTemplate() {
+    }
+
     /**
-     * Sends the message to the user with a new password.
+     * Sends the password reset link to the user.
      *
-     * @param password : The new password of the user
+     * @param url : The reset URL
      * @return A MailTemplateInstance object
      */
-    public static native MailTemplateInstance recoverPwd(String password);
+    public static native MailTemplateInstance recoverPwd(String url);
 
     /**
      * Sends a message to the user validates the e-mail.

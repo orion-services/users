@@ -1,12 +1,11 @@
-/**
- * @License
- * Copyright 2025 Orion Services @ https://orion-services.dev
+/*
+ * Copyright 2026 Orion Services.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
  *
- * http://www.apache.org/licenses/LICENSE-2.0
+ *     https://www.apache.org/licenses/LICENSE-2.0
  *
  * Unless required by applicable law or agreed to in writing, software
  * distributed under the License is distributed on an "AS IS" BASIS,
@@ -18,6 +17,7 @@ package dev.orion.users.frameworks.rest.authentication
 
 import dev.orion.users.adapters.controllers.UserController
 import dev.orion.users.frameworks.rest.ServiceException
+import dev.orion.users.frameworks.rest.authenticationFailure
 import io.quarkus.hibernate.reactive.panache.common.WithSession
 import io.smallrye.mutiny.Uni
 import jakarta.annotation.security.PermitAll
@@ -163,7 +163,6 @@ class WebAuthnWS {
                 Response.ok(loginResponse).build()
             }.onFailure()
             .transform { e ->
-                val message = e.message ?: "Invalid WebAuthn authentication"
-                ServiceException(message, Response.Status.UNAUTHORIZED)
+                authenticationFailure(e, "Invalid WebAuthn authentication")
             }
 }
