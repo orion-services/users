@@ -28,12 +28,12 @@ public final class MailTemplate {
     }
 
     /**
-     * Sends the message to the user with a new password.
+     * Sends the password reset link to the user.
      *
-     * @param password : The new password of the user
+     * @param url : The reset URL
      * @return A MailTemplateInstance object
      */
-    public static native MailTemplateInstance recoverPwd(String password);
+    public static native MailTemplateInstance recoverPwd(String url);
 
     /**
      * Sends a message to the user validates the e-mail.

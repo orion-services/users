@@ -57,6 +57,11 @@ interface UserPersistencePort {
 
     suspend fun recoverPassword(email: String): String
 
+    suspend fun setPassword(
+        email: String,
+        newPasswordHash: String,
+    ): User
+
     suspend fun deleteUser(email: String)
 
     suspend fun updateUser(user: User): User

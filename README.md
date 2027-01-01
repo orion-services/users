@@ -131,7 +131,9 @@ The service provides the following endpoints:
 
 ### Password Recovery
 
-- `POST /users/recoverPassword` - Recover user password. Generates a new password and sends it via email. Returns HTTP 204 (No Content).
+- `POST /users/recoverPassword` - Start password recovery. Always returns HTTP 204 for a well-formed e-mail. If the account exists, sends a one-time reset link. The current password stays valid until the user sets a new one. Requests are rate-limited per e-mail and IP.
+- `GET /users/resetPassword` - Show the password reset form for a one-time token.
+- `POST /users/resetPassword` - Set a new password from a one-time token and invalidate active sessions.
 
 ### Social Authentication
 

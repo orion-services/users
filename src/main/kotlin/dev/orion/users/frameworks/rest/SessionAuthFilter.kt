@@ -15,27 +15,25 @@
  */
 package dev.orion.users.frameworks.rest
 
+import io.smallrye.mutiny.Uni
 import jakarta.enterprise.context.ApplicationScoped
 import jakarta.inject.Inject
 import jakarta.ws.rs.container.ContainerRequestContext
-import jakarta.ws.rs.container.ContainerRequestFilter
-import jakarta.ws.rs.container.PreMatching
 import jakarta.ws.rs.core.HttpHeaders
 import jakarta.ws.rs.core.Response
-import jakarta.ws.rs.ext.Provider
+import org.jboss.resteasy.reactive.server.ServerRequestFilter
 
 /**
  * Accepts the access token from an HttpOnly cookie and enforces CSRF plus
  * access-token revocation.
  */
-@Provider
-@PreMatching
 @ApplicationScoped
-class SessionAuthFilter : ContainerRequestFilter {
+class SessionAuthFilter {
     @Inject
     lateinit var sessionService: SessionService
 
-    override fun filter(requestContext: ContainerRequestContext) {
+    @ServerRequestFilter(preMatching = true)
+    fun filter(requestContext: ContainerRequestContext): Uni<Response?> {
         val cookies = requestContext.cookies
         val accessCookie = cookies[SessionCookies.ACCESS]?.value
         val authorization = requestContext.getHeaderString(HttpHeaders.AUTHORIZATION)
@@ -48,13 +46,12 @@ class SessionAuthFilter : ContainerRequestFilter {
             val csrfCookie = cookies[SessionCookies.CSRF]?.value
             val csrfHeader = requestContext.getHeaderString(SessionCookies.CSRF_HEADER)
             if (csrfCookie.isNullOrBlank() || csrfCookie != csrfHeader) {
-                requestContext.abortWith(
+                return Uni.createFrom().item(
                     Response
                         .status(Response.Status.FORBIDDEN)
                         .entity(mapOf("error" to "Invalid CSRF token"))
                         .build(),
                 )
-                return
             }
         }
 
@@ -63,9 +60,15 @@ class SessionAuthFilter : ContainerRequestFilter {
                 .getHeaderString(HttpHeaders.AUTHORIZATION)
                 ?.removePrefix("Bearer ")
                 ?.trim()
-        val jti = token?.let { sessionService.accessJti(it) }
-        if (sessionService.isAccessRevoked(jti)) {
-            requestContext.abortWith(Response.status(Response.Status.UNAUTHORIZED).build())
+        if (token.isNullOrBlank()) {
+            return Uni.createFrom().nullItem()
+        }
+        return sessionService.isAccessSessionCurrentUni(token).map { current ->
+            if (!current) {
+                Response.status(Response.Status.UNAUTHORIZED).build()
+            } else {
+                null
+            }
         }
     }
 

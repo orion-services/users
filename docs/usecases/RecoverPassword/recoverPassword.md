@@ -7,46 +7,49 @@ nav_order: 6
 
 ## Recover Password
 
-This use case is responsible for recovering a user's password by generating a new secure password and sending it via email.
+This use case starts a password reset without revealing whether the e-mail is registered and without changing the current password.
 
 ### Normal flow
 
-* A client sends the user's e-mail.
-* The service validates the e-mail format and checks if the e-mail exists in the system.
-* If the e-mail exists, the service generates a new secure password (8 characters with uppercase, lowercase, digits, and special characters).
-* The service encrypts the new password and updates it in the database.
-* The service sends an email to the user with the new password.
-* The service returns HTTP 204 (No Content) indicating success.
+* A client sends the user's e-mail to `POST /users/recoverPassword`.
+* The service rate-limits the request by IP and e-mail.
+* The service always returns HTTP 204 for a well-formed address, whether or not the account exists. The response time is padded so both paths take a similar amount of time.
+* If the account exists, the service stores a hashed one-time token that expires in 15 minutes and e-mails a reset link. The current password stays valid until the user sets a new one.
+* The user opens `GET /users/resetPassword?token=...` and submits a new password to `POST /users/resetPassword`.
+* A successful reset consumes the token, updates the password and invalidates active sessions by incrementing `sessionVersion` and revoking refresh tokens.
 
 ## HTTPS endpoints
 
-* /users/recoverPassword
+* `/users/recoverPassword`
   * Method: POST
   * Consumes: application/x-www-form-urlencoded
-  * Produces: text/plain
-  * Examples:
+  * Parameters: `email`
+  * Response: HTTP 204, or HTTP 429 with `Retry-After` when the limit is exceeded
 
-    * Example of request:
+* `/users/resetPassword`
+  * Method: GET
+  * Query: `token`
+  * Response: HTML form, or a friendly HTML error when the token is invalid
 
-        ```shell
-        curl -X POST \
-          'http://localhost:8080/users/recoverPassword' \
-          --header 'Accept: */*' \
-          --header 'Content-Type: application/x-www-form-urlencoded' \
-          --data-urlencode 'email=orion@test.com'
-        ```
+* `/users/resetPassword`
+  * Method: POST
+  * Consumes: application/x-www-form-urlencoded
+  * Parameters: `token`, `newPassword`
+  * Response: HTML success or error page
 
-    * Example of response:
+### Examples
 
-        ```
-        HTTP 204 No Content
-        ```
+```shell
+curl -X POST \
+  'http://localhost:8080/users/recoverPassword' \
+  --header 'Content-Type: application/x-www-form-urlencoded' \
+  --data-urlencode 'email=orion@test.com'
+```
+
+```
+HTTP 204 No Content
+```
 
 ## Exceptions
 
-In the use case layer, exceptions related with arguments will be
-IllegalArgumentException. However, in the RESTful Web Service layer will be
-transformed to Bad Request (HTTP 400).
-
-If the e-mail does not exist in the system, the service will return HTTP 400
-(Bad Request) with an error message indicating that the e-mail was not found.
+A malformed e-mail returns HTTP 400. An unknown e-mail still returns HTTP 204. An invalid or reused reset token returns a friendly HTML error.

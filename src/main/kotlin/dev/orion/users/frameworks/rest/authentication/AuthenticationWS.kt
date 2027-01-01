@@ -20,6 +20,7 @@ import dev.orion.users.domain.model.EmailNotValidatedException
 import dev.orion.users.frameworks.rest.ClientAddress
 import dev.orion.users.frameworks.rest.EmailValidationPages
 import dev.orion.users.frameworks.rest.LoginAttemptLimiter
+import dev.orion.users.frameworks.rest.PasswordResetPages
 import dev.orion.users.frameworks.rest.RateLimitedException
 import dev.orion.users.frameworks.rest.ServiceException
 import dev.orion.users.frameworks.rest.authenticationFailure
@@ -83,6 +84,9 @@ class AuthenticationWS {
 
     @Inject
     private lateinit var sessionCookies: dev.orion.users.frameworks.rest.SessionCookies
+
+    @ConfigProperty(name = "users.password.reset.min-delay-ms", defaultValue = "150")
+    var passwordResetMinDelayMs: Long = 150
 
     /**
      * @deprecated This method is deprecated and will be removed in a future
@@ -300,31 +304,84 @@ class AuthenticationWS {
             }
 
     /**
-     * Recovers the password of a user. Generates a new password and sends it via email.
+     * Starts password recovery. Always returns HTTP 204 for a well-formed
+     * address so the response does not leak whether the account exists.
      *
      * @param email The e-mail of the user
-     * @return HTTP 204 (No Content) if successful
-     * @throws Bad request if the email is invalid or user not found
+     * @return HTTP 204 (No Content)
      */
     @POST
     @PermitAll
     @Path("/recoverPassword")
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.TEXT_PLAIN)
-    @Retry(maxRetries = 1, delay = 2000)
     fun recoverPassword(
         @RestForm @NotEmpty @Email email: String,
-    ): Uni<Response> =
-        controller
+    ): Uni<Response> {
+        val ip = ClientAddress.from(httpRequest)
+        limiter.check(LoginAttemptLimiter.Kind.RECOVER, ip, email)
+        limiter.recordFailure(LoginAttemptLimiter.Kind.RECOVER, ip, email)
+        val started = System.currentTimeMillis()
+        return controller
             .recoverPassword(email)
-            .onItem()
+            .chain { _ ->
+                val remaining = passwordResetMinDelayMs - (System.currentTimeMillis() - started)
+                if (remaining > 0) {
+                    Uni
+                        .createFrom()
+                        .voidItem()
+                        .onItem()
+                        .delayIt()
+                        .by(Duration.ofMillis(remaining))
+                } else {
+                    Uni.createFrom().voidItem()
+                }
+            }.onItem()
             .transform {
                 Response.noContent().build()
             }.onFailure()
             .transform { e ->
-                val message = e.message ?: "Unknown error"
-                throw ServiceException(message, Response.Status.BAD_REQUEST)
+                if (e is RateLimitedException) {
+                    e
+                } else {
+                    ServiceException("Unable to process request", Response.Status.BAD_REQUEST)
+                }
             }
+    }
+
+    /**
+     * Shows the password reset form for a one-time token.
+     */
+    @GET
+    @PermitAll
+    @Path("/resetPassword")
+    @Produces(MediaType.TEXT_HTML)
+    fun resetPasswordForm(
+        @QueryParam("token") token: String?,
+    ): Uni<Response> =
+        controller
+            .resetPasswordPage(token)
+            .onFailure()
+            .recoverWithItem { _: Throwable -> PasswordResetPages.error() }
+
+    /**
+     * Sets a new password from a one-time reset token.
+     */
+    @POST
+    @PermitAll
+    @Path("/resetPassword")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    @Produces(MediaType.TEXT_HTML)
+    fun resetPassword(
+        @RestForm @NotEmpty token: String,
+        @RestForm @NotEmpty newPassword: String,
+    ): Uni<Response> =
+        controller
+            .resetPassword(token, newPassword)
+            .onItem()
+            .transform { PasswordResetPages.success() }
+            .onFailure()
+            .recoverWithItem { _: Throwable -> PasswordResetPages.error() }
 
     private fun sessionResponse(
         body: dev.orion.users.adapters.presenters.LoginResponseDTO,

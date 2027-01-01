@@ -33,6 +33,8 @@ import dev.orion.users.application.port.out.UserPersistencePort
 import dev.orion.users.domain.model.EmailNotValidatedException
 import dev.orion.users.domain.model.User
 import dev.orion.users.frameworks.mail.MailTemplate
+import dev.orion.users.frameworks.rest.PasswordResetPages
+import dev.orion.users.frameworks.rest.PasswordResetService
 import dev.orion.users.frameworks.rest.SessionService
 import dev.orion.users.frameworks.rest.TwoFactorChallengeStore
 import io.quarkus.hibernate.reactive.panache.common.WithSession
@@ -40,7 +42,11 @@ import io.smallrye.mutiny.Uni
 import io.smallrye.mutiny.coroutines.awaitSuspending
 import jakarta.enterprise.context.ApplicationScoped
 import jakarta.inject.Inject
+import jakarta.ws.rs.core.Response
 import org.apache.commons.codec.digest.DigestUtils
+import org.eclipse.microprofile.config.inject.ConfigProperty
+import java.net.URLEncoder
+import java.nio.charset.StandardCharsets
 import java.security.SecureRandom
 import java.util.Base64
 import java.util.UUID
@@ -86,6 +92,12 @@ class UserController : BasicController() {
 
     @Inject
     lateinit var sessionService: SessionService
+
+    @Inject
+    lateinit var passwordResetService: PasswordResetService
+
+    @ConfigProperty(name = "users.password.reset.url", defaultValue = "http://localhost:8080/users/resetPassword")
+    lateinit var passwordResetUrl: String
 
     private val objectMapper = ObjectMapper()
 
@@ -562,30 +574,66 @@ class UserController : BasicController() {
         }
 
     /**
-     * Recovers the password of a user. Generates a new password, updates it in the database,
-     * and sends it via email.
+     * Starts password recovery. The current password is left unchanged and a
+     * one-time reset link is sent only when the account exists. The caller
+     * always sees the same completion so the response does not leak whether
+     * the e-mail is registered.
      *
      * @param email : The e-mail of the user
-     * @return A Uni<Void> that completes when the password is recovered and email is sent
+     * @return A Uni<Void> that completes after the recovery work
      */
     fun recoverPassword(email: String): Uni<Void> =
         toUniVoid {
             authenticationUC.recoverPassword(email)
-            val newPassword = userPersistence.recoverPassword(email)
-            sendRecoveryEmail(email, newPassword).awaitSuspending()
+            DigestUtils.sha256Hex(email)
+            val user = userPersistence.findUserByEmail(email)
+            if (user != null) {
+                val token = passwordResetService.issue(email)
+                sendRecoveryEmail(email, resetLink(token)).awaitSuspending()
+            } else {
+                DigestUtils.sha256Hex("missing:$email")
+            }
         }
 
     /**
-     * Sends a recovery password email to the user.
+     * Completes a password reset with a one-time token and invalidates sessions.
+     */
+    fun resetPassword(
+        token: String,
+        newPassword: String,
+    ): Uni<Void> =
+        toUniVoid {
+            if (newPassword.length < 8) {
+                throw IllegalArgumentException("Invalid arguments")
+            }
+            val email = passwordResetService.consume(token)
+            userPersistence.setPassword(email, DigestUtils.sha256Hex(newPassword))
+            sessionService.revokeAll(email)
+        }
+
+    fun resetPasswordPage(token: String?): Uni<Response> =
+        toUni {
+            val raw = token ?: ""
+            if (passwordResetService.peekValid(raw)) {
+                PasswordResetPages.form(raw)
+            } else {
+                PasswordResetPages.error()
+            }
+        }
+
+    private fun resetLink(token: String): String = passwordResetUrl + "?token=" + URLEncoder.encode(token, StandardCharsets.UTF_8)
+
+    /**
+     * Sends a password reset link to the user.
      */
     private fun sendRecoveryEmail(
         email: String,
-        password: String,
+        url: String,
     ): Uni<Void> =
         MailTemplate
-            .recoverPwd(password)
+            .recoverPwd(url)
             .to(email)
-            .subject("Recuperação de senha")
+            .subject("Redefinição de senha")
             .send()
             .onItem()
             .transform { null }

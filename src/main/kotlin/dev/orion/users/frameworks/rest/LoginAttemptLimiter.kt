@@ -30,6 +30,7 @@ class LoginAttemptLimiter {
     enum class Kind {
         LOGIN,
         TWO_FACTOR,
+        RECOVER,
     }
 
     @ConfigProperty(name = "users.rate-limit.window-seconds", defaultValue = "900")
@@ -49,6 +50,12 @@ class LoginAttemptLimiter {
 
     @ConfigProperty(name = "users.rate-limit.progressive-delay-ms", defaultValue = "250")
     var progressiveDelayMs: Long = 250
+
+    @ConfigProperty(name = "users.rate-limit.recover.max-account", defaultValue = "3")
+    var recoverMaxAccount: Int = 3
+
+    @ConfigProperty(name = "users.rate-limit.recover.max-ip", defaultValue = "10")
+    var recoverMaxIp: Int = 10
 
     private val log: Logger = Logger.getLogger(LoginAttemptLimiter::class.java)
     private val accountFailures = ConcurrentHashMap<String, ArrayDeque<Long>>()
@@ -181,9 +188,19 @@ class LoginAttemptLimiter {
 
     private fun windowMillis(): Long = windowSeconds.coerceAtLeast(1) * 1000
 
-    private fun maxAccount(kind: Kind): Int = if (kind == Kind.TWO_FACTOR) twoFactorMaxAccount else loginMaxAccount
+    private fun maxAccount(kind: Kind): Int =
+        when (kind) {
+            Kind.TWO_FACTOR -> twoFactorMaxAccount
+            Kind.RECOVER -> recoverMaxAccount
+            Kind.LOGIN -> loginMaxAccount
+        }
 
-    private fun maxIp(kind: Kind): Int = if (kind == Kind.TWO_FACTOR) twoFactorMaxIp else loginMaxIp
+    private fun maxIp(kind: Kind): Int =
+        when (kind) {
+            Kind.TWO_FACTOR -> twoFactorMaxIp
+            Kind.RECOVER -> recoverMaxIp
+            Kind.LOGIN -> loginMaxIp
+        }
 
     private fun accountKey(
         kind: Kind,

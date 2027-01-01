@@ -18,12 +18,15 @@ package dev.orion.users.frameworks.rest
 import dev.orion.users.adapters.controllers.BasicController
 import dev.orion.users.adapters.gateways.entities.RefreshSessionEntity
 import dev.orion.users.adapters.gateways.entities.RevokedAccessTokenEntity
+import dev.orion.users.adapters.gateways.entities.UserEntity
 import dev.orion.users.adapters.gateways.repository.RefreshSessionRepository
 import dev.orion.users.adapters.out.persistence.UserEntityMapper
+import dev.orion.users.adapters.out.persistence.UserPersistenceAdapter
 import dev.orion.users.adapters.presenters.AuthenticationDTO
 import dev.orion.users.application.port.out.UserPersistencePort
 import dev.orion.users.domain.model.User
 import io.quarkus.hibernate.reactive.panache.Panache
+import io.smallrye.mutiny.Uni
 import io.smallrye.mutiny.coroutines.awaitSuspending
 import jakarta.enterprise.context.ApplicationScoped
 import jakarta.inject.Inject
@@ -49,6 +52,9 @@ class SessionService {
 
     @Inject
     lateinit var refreshSessions: RefreshSessionRepository
+
+    @Inject
+    lateinit var users: UserPersistenceAdapter
 
     @ConfigProperty(name = "users.session.access-lifespan-seconds", defaultValue = "900")
     var accessLifespanSeconds: Long = 900
@@ -125,11 +131,30 @@ class SessionService {
         return true
     }
 
-    fun accessJti(token: String): String? =
+    fun isAccessSessionCurrentUni(token: String): Uni<Boolean> {
+        val jti = accessJti(token)
+        if (isAccessRevoked(jti)) {
+            return Uni.createFrom().item(false)
+        }
+        val email = claim(token, "email") ?: claim(token, "upn") ?: return Uni.createFrom().item(true)
+        val version = claim(token, "sessionVersion")?.toIntOrNull() ?: return Uni.createFrom().item(true)
+        return Panache.withSession {
+            users.find("email", email).firstResult<UserEntity>().map { entity ->
+                entity != null && entity.sessionVersion == version
+            }
+        }
+    }
+
+    fun accessJti(token: String): String? = claim(token, "jti")
+
+    private fun claim(
+        token: String,
+        name: String,
+    ): String? =
         try {
             val payload = token.split(".")[1]
             val json = String(Base64.getUrlDecoder().decode(payload))
-            Regex("\"jti\"\\s*:\\s*\"([^\"]+)\"").find(json)?.groupValues?.get(1)
+            Regex("\"$name\"\\s*:\\s*\"?([^\",}]+)\"?").find(json)?.groupValues?.get(1)
         } catch (_: Exception) {
             null
         }

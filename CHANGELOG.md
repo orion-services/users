@@ -6,6 +6,7 @@
 - Require a password or TOTP code to change 2FA settings, and bind `/users/login/2fa` to a challenge issued after the password step
 - URL-encode e-mail confirmation links and show friendly HTML success and error pages
 - Issue 15-minute access tokens with rotating refresh tokens, optional HttpOnly cookies, and logout revocation
+- Replace password recovery with a uniform response and a one-time reset link that invalidates sessions
 
 ## 0.0.8
 

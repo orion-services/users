@@ -143,6 +143,11 @@ class ResendValidationEmailUCTest {
 
         override suspend fun recoverPassword(email: String): String = throw UnsupportedOperationException()
 
+        override suspend fun setPassword(
+            email: String,
+            newPasswordHash: String,
+        ): User = throw UnsupportedOperationException()
+
         override suspend fun deleteUser(email: String) = throw UnsupportedOperationException()
 
         override suspend fun updateUser(user: User): User = throw UnsupportedOperationException()
