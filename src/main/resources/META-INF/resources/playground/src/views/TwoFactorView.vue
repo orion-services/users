@@ -242,21 +242,30 @@ const handleValidateCode = async () => {
     const isSocialLogin = localStorage.getItem('pending_social_login')
     
     let response
+    const challengeToken = localStorage.getItem('pending_2fa_challenge')
     if (isSocialLogin === 'google') {
       // Use social login 2FA endpoint
-      response = await userApi.loginWithGoogle2FA(validateEmail.value, validateCode.value)
+      response = await userApi.loginWithGoogle2FA(challengeToken, validateCode.value)
       localStorage.removeItem('pending_social_login')
       localStorage.removeItem('pending_google_token')
-    } else {
+      localStorage.removeItem('pending_2fa_challenge')
+    } else if (challengeToken) {
       // Use regular login 2FA endpoint
-      response = await userApi.loginWith2FA(validateEmail.value, validateCode.value)
+      response = await userApi.loginWith2FA(challengeToken, validateCode.value)
+      localStorage.removeItem('pending_email')
+      localStorage.removeItem('pending_2fa_challenge')
+    } else {
+      // Confirm a newly generated 2FA secret after password-authenticated setup
+      response = await userApi.validate2FACode(validateEmail.value, validateCode.value)
       localStorage.removeItem('pending_email')
     }
     
     const data = response.data
+    const token = data.authentication?.token || data.token
+    const user = data.authentication?.user || data.user
 
-    if (data.token && data.user) {
-      authStore.setAuth(data.token, data.user)
+    if (token && user) {
+      authStore.setAuth(token, user)
       showMessage('Authentication successful!')
       router.push('/dashboard')
     }

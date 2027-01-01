@@ -56,9 +56,9 @@ When a user has 2FA enabled and `require2FAForBasicLogin` is set to `true`:
 
 * The user attempts to login via `/users/login` with email and password.
 * The service validates credentials and checks if 2FA is required.
-* If 2FA is required, the service returns a `LoginResponseDTO` with `requires2FA: true` and `authentication: null`.
+* If 2FA is required, the service returns a `LoginResponseDTO` with `requires2FA: true`, `authentication: null` and a single-use `challengeToken`.
 * The client prompts the user for their 2FA code.
-* The client sends the email and 2FA code to `/users/login/2fa`.
+* The client sends the `challengeToken` from the password step and the 2FA code to `/users/login/2fa`.
 * The service validates the code and returns a `LoginResponseDTO` with `authentication` containing the user data and JWT token.
 
 ## HTTPS endpoints
@@ -113,7 +113,7 @@ curl -X POST \
 curl -X POST \
   'http://localhost:8080/users/login/2fa' \
   --header 'Content-Type: application/x-www-form-urlencoded' \
-  --data-urlencode 'email=orion@test.com' \
+  --data-urlencode 'challengeToken=challenge-from-login' \
   --data-urlencode 'code=123456'
 ```
 
@@ -186,7 +186,7 @@ When a user has 2FA enabled and `require2FAForBasicLogin` is set to `true`:
 1. **Initial Login**: User attempts login via `/users/login` with email and password
 2. **2FA Required**: Service returns `LoginResponseDTO` with `requires2FA: true`
 3. **Code Entry**: Client prompts user for 2FA code from authenticator app
-4. **2FA Validation**: Client sends email and code to `/users/login/2fa`
+4. **2FA Validation**: Client sends the challenge token and code to `/users/login/2fa`
 5. **Success**: Service validates code and returns `LoginResponseDTO` with JWT token
 
 **Example Flow:**
@@ -210,7 +210,7 @@ curl -X POST \
 curl -X POST \
   'http://localhost:8080/users/login/2fa' \
   --header 'Content-Type: application/x-www-form-urlencoded' \
-  --data-urlencode 'email=orion@test.com' \
+  --data-urlencode 'challengeToken=challenge-from-login' \
   --data-urlencode 'code=123456'
 
 # Response contains JWT token:

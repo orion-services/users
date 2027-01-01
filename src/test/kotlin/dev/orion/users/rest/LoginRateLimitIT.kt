@@ -93,16 +93,20 @@ class LoginRateLimitIT {
         createConfirmedUser("Orion RateLimit 2FA", email)
         enableTwoFactor(email)
 
-        given()
-            .param("email", email)
-            .param("password", password)
-            .post("/users/login")
-            .then()
-            .statusCode(200)
+        val challengeToken =
+            given()
+                .param("email", email)
+                .param("password", password)
+                .post("/users/login")
+                .then()
+                .statusCode(200)
+                .extract()
+                .jsonPath()
+                .getString("challengeToken")
 
         repeat(3) {
             given()
-                .param("email", email)
+                .param("challengeToken", challengeToken)
                 .param("code", "000000")
                 .post("/users/login/2fa")
                 .then()
@@ -110,7 +114,7 @@ class LoginRateLimitIT {
         }
 
         given()
-            .param("email", email)
+            .param("challengeToken", challengeToken)
             .param("code", "000000")
             .post("/users/login/2fa")
             .then()

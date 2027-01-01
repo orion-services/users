@@ -116,7 +116,7 @@ class TwoFactorAuth {
         val delayMs = limiter.delayMillis(LoginAttemptLimiter.Kind.TWO_FACTOR, ip, email)
         val validation =
             controller
-                .validate2FACode(email, code)
+                .validate2FASetupCode(email, code)
                 .onItem()
                 .transform { response ->
                     limiter.recordSuccess(LoginAttemptLimiter.Kind.TWO_FACTOR, ip, email)

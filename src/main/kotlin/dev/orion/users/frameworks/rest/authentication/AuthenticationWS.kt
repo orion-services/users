@@ -152,8 +152,8 @@ class AuthenticationWS {
     /**
      * Authenticates a user with 2FA code.
      *
-     * @param email The email of the user
-     * @param code  The TOTP code
+     * @param challengeToken Single-use challenge issued after a successful password login
+     * @param code           The TOTP code
      * @return The LoginResponseDTO with JWT token
      * @throws A ServiceException if validation fails
      */
@@ -163,21 +163,21 @@ class AuthenticationWS {
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
     fun loginWith2FA(
-        @RestForm @NotEmpty @Email email: String,
+        @RestForm @NotEmpty challengeToken: String,
         @RestForm @NotEmpty code: String,
     ): Uni<Response> {
         val ip = ClientAddress.from(httpRequest)
-        limiter.check(LoginAttemptLimiter.Kind.TWO_FACTOR, ip, email)
-        return withDelay(LoginAttemptLimiter.Kind.TWO_FACTOR, ip, email) {
+        limiter.check(LoginAttemptLimiter.Kind.TWO_FACTOR, ip, challengeToken)
+        return withDelay(LoginAttemptLimiter.Kind.TWO_FACTOR, ip, challengeToken) {
             controller
-                .validate2FACode(email, code)
+                .validate2FACode(challengeToken, code)
                 .onItem()
                 .transform { response ->
-                    limiter.recordSuccess(LoginAttemptLimiter.Kind.TWO_FACTOR, ip, email)
+                    limiter.recordSuccess(LoginAttemptLimiter.Kind.TWO_FACTOR, ip, challengeToken)
                     Response.ok(response).build()
                 }.onFailure()
                 .transform { e ->
-                    recordAuthFailure(LoginAttemptLimiter.Kind.TWO_FACTOR, ip, email, e)
+                    recordAuthFailure(LoginAttemptLimiter.Kind.TWO_FACTOR, ip, challengeToken, e)
                     authenticationFailure(e, "Invalid TOTP code")
                 }
         }

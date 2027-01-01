@@ -119,7 +119,7 @@ The service provides the following endpoints:
 ### Authentication
 
 - `POST /users/login` - Authenticate a user with email and password. Returns LoginResponseDTO. If user has 2FA enabled and `require2FAForBasicLogin` is true, returns `requires2FA: true` indicating that 2FA code is required. If the password is correct but the e-mail is not confirmed, returns HTTP 403 (`Email not validated`) and no token. Failed attempts are rate-limited per account and IP (HTTP 429 with `Retry-After`).
-- `POST /users/login/2fa` - Authenticate with 2FA code after initial login. Returns LoginResponseDTO with JWT token. Requires a confirmed e-mail. Failed codes are rate-limited more strictly than password attempts.
+- `POST /users/login/2fa` - Authenticate with the `challengeToken` from `/users/login` and a 2FA code. Returns LoginResponseDTO with JWT token. Requires a confirmed e-mail. Failed codes are rate-limited more strictly than password attempts.
 - `POST /users/authenticate` - **(Deprecated)** Authenticate a user. Returns JWT token as plain text. Use `/users/login` instead. Requires a confirmed e-mail.
 
 ### Email Validation
@@ -140,7 +140,7 @@ The service provides the following endpoints:
 
 - `POST /users/google/2FAuth/qrCode` - Generate QR code for 2FA setup. Requires email and password. Returns PNG image.
 - `POST /users/google/2FAuth/validate` - Validate 2FA TOTP code (standalone validation). Returns LoginResponseDTO with JWT token.
-- `POST /users/2fa/settings` - Update 2FA settings for a user. Requires JWT authentication (role: user). Parameters: `email`, `require2FAForBasicLogin` (optional), `require2FAForSocialLogin` (optional).
+- `POST /users/2fa/settings` - Update 2FA settings for the authenticated user. Requires JWT authentication (role: user) and the current password or a valid TOTP code. Identity comes from the JWT. Parameters: `password` or `totpCode`, `require2FAForBasicLogin` (optional), `require2FAForSocialLogin` (optional).
 
 ### WebAuthn (Biometric/Security Key Authentication)
 

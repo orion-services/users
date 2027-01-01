@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Limit failed login and 2FA attempts per account and IP, returning HTTP 429 with `Retry-After`
+- Require a password or TOTP code to change 2FA settings, and bind `/users/login/2fa` to a challenge issued after the password step
 
 ## 0.0.8
 

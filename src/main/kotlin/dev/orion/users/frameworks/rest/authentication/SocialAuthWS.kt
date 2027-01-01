@@ -28,7 +28,6 @@ import io.vertx.ext.web.client.WebClient
 import io.vertx.ext.web.client.WebClientOptions
 import jakarta.annotation.security.PermitAll
 import jakarta.inject.Inject
-import jakarta.validation.constraints.Email
 import jakarta.validation.constraints.NotEmpty
 import jakarta.ws.rs.Consumes
 import jakarta.ws.rs.POST
@@ -122,21 +121,21 @@ class SocialAuthWS {
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
     fun loginWithGoogle2FA(
-        @RestForm @NotEmpty @Email email: String,
+        @RestForm @NotEmpty challengeToken: String,
         @RestForm @NotEmpty code: String,
     ): Uni<Response> {
         val ip = ClientAddress.from(httpRequest)
-        limiter.check(LoginAttemptLimiter.Kind.TWO_FACTOR, ip, email)
+        limiter.check(LoginAttemptLimiter.Kind.TWO_FACTOR, ip, challengeToken)
         return controller
-            .validateSocialLogin2FA(email, code)
+            .validateSocialLogin2FA(challengeToken, code)
             .onItem()
             .transform { response ->
-                limiter.recordSuccess(LoginAttemptLimiter.Kind.TWO_FACTOR, ip, email)
+                limiter.recordSuccess(LoginAttemptLimiter.Kind.TWO_FACTOR, ip, challengeToken)
                 Response.ok(response).build()
             }.onFailure()
             .transform { e ->
                 if (e !is RateLimitedException) {
-                    limiter.recordFailure(LoginAttemptLimiter.Kind.TWO_FACTOR, ip, email)
+                    limiter.recordFailure(LoginAttemptLimiter.Kind.TWO_FACTOR, ip, challengeToken)
                 }
                 val message = e.message ?: "Invalid TOTP code"
                 ServiceException(message, Response.Status.UNAUTHORIZED)

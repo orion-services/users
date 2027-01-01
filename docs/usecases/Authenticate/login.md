@@ -14,7 +14,7 @@ This use case is responsible for authenticating a user in the system. The endpoi
 * A client sends an e-mail and password.
 * The service validates the input data and verifies if the user exists in the system.
 * If the password is correct but the e-mail is not confirmed (`emailValid` is `false`), the service returns HTTP 403 with the message `Email not validated` and does not issue a token.
-* If the user exists, the e-mail is confirmed, and 2FA is enabled with `require2FAForBasicLogin` set to `true`, the service returns a `LoginResponseDTO` indicating that 2FA is required.
+* If the user exists, the e-mail is confirmed, and 2FA is enabled with `require2FAForBasicLogin` set to `true`, the service returns a `LoginResponseDTO` indicating that 2FA is required and a single-use `challengeToken`.
 * If the user exists, the e-mail is confirmed, and 2FA is not required, the service returns a `LoginResponseDTO` containing the user data and a signed JWT token. The token includes the `emailValid` claim.
 
 ### LoginResponseDTO
@@ -37,7 +37,8 @@ The `/users/login` endpoint returns a `LoginResponseDTO` object that can represe
     "token": "string (JWT)"
   },
   "requires2FA": boolean,
-  "message": "string | null"
+  "message": "string | null",
+  "challengeToken": "string | null"
 }
 ```
 
@@ -46,6 +47,7 @@ The `/users/login` endpoint returns a `LoginResponseDTO` object that can represe
 - `authentication` (AuthenticationDTO | null): Contains the user data and JWT token when login is successful. This field is `null` when 2FA is required.
 - `requires2FA` (boolean): Indicates whether two-factor authentication is required to complete the login process.
 - `message` (string | null): Optional message providing additional information, typically "2FA code required" when 2FA is needed.
+- `challengeToken` (string | null): Single-use challenge issued after a correct password when 2FA is required. `/users/login/2fa` rejects requests that omit it.
 
 **AuthenticationDTO Structure:**
 
@@ -109,13 +111,14 @@ When the user has 2FA enabled and `require2FAForBasicLogin` is set to `true`, th
 {
   "authentication": null,
   "requires2FA": true,
-  "message": "2FA code required"
+  "message": "2FA code required",
+  "challengeToken": "single-use-challenge"
 }
 ```
 
 In this case, the client should:
 1. Extract the 2FA code from the user (typically from an authenticator app)
-2. Make a subsequent request to `/users/login/2fa` with the email and 2FA code
+2. Make a subsequent request to `/users/login/2fa` with the `challengeToken` and 2FA code
 3. The 2FA endpoint will return a complete `LoginResponseDTO` with authentication data upon successful validation
 
 ### Handling the Response
@@ -128,7 +131,7 @@ In this case, the client should:
 **When `requires2FA` is `true`:**
 - Prompt the user for their 2FA code
 - Make a POST request to `/users/login/2fa` with:
-  - `email`: The user's email
+  - `challengeToken`: The challenge returned by `/users/login`
   - `code`: The 2FA code from the authenticator app
 - The 2FA endpoint will return a `LoginResponseDTO` with `authentication` populated upon success
 

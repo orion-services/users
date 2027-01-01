@@ -33,6 +33,7 @@ import dev.orion.users.application.port.out.UserPersistencePort
 import dev.orion.users.domain.model.EmailNotValidatedException
 import dev.orion.users.domain.model.User
 import dev.orion.users.frameworks.mail.MailTemplate
+import dev.orion.users.frameworks.rest.TwoFactorChallengeStore
 import io.quarkus.hibernate.reactive.panache.common.WithSession
 import io.smallrye.mutiny.Uni
 import io.smallrye.mutiny.coroutines.awaitSuspending
@@ -78,6 +79,9 @@ class UserController : BasicController() {
 
     @Inject
     lateinit var webAuthnCredentialRepository: WebAuthnCredentialRepository
+
+    @Inject
+    lateinit var twoFactorChallengeStore: TwoFactorChallengeStore
 
     private val objectMapper = ObjectMapper()
 
@@ -175,6 +179,11 @@ class UserController : BasicController() {
             if (domain.using2FA && domain.require2FAForBasicLogin) {
                 response.requires2FA = true
                 response.message = "2FA code required"
+                response.challengeToken =
+                    twoFactorChallengeStore.issue(
+                        domain.email ?: email,
+                        TwoFactorChallengeStore.Factor.BASIC,
+                    )
             } else {
                 val dto = AuthenticationDTO()
                 dto.token = generateJWT(domain)
@@ -238,6 +247,11 @@ class UserController : BasicController() {
                 if (existingDomain.using2FA && existingDomain.require2FAForSocialLogin) {
                     response.requires2FA = true
                     response.message = "2FA code required"
+                    response.challengeToken =
+                        twoFactorChallengeStore.issue(
+                            existingDomain.email ?: email,
+                            TwoFactorChallengeStore.Factor.SOCIAL,
+                        )
                 } else {
                     val dto = AuthenticationDTO()
                     dto.token = generateJWT(existingDomain)
@@ -311,10 +325,16 @@ class UserController : BasicController() {
      * @return A Uni that emits a LoginResponseDTO with JWT if validation succeeds
      */
     fun validateSocialLogin2FA(
-        email: String,
+        challengeToken: String,
         code: String,
     ): Uni<LoginResponseDTO> =
         toUni {
+            val challenge =
+                twoFactorChallengeStore.requireValid(
+                    challengeToken,
+                    TwoFactorChallengeStore.Factor.SOCIAL,
+                )
+            val email = challenge.email
             twoFactorAuthUC.validateCode(email, code)
 
             val d =
@@ -324,6 +344,7 @@ class UserController : BasicController() {
             if (!d.require2FAForSocialLogin) throw IllegalArgumentException("2FA is not required for social login for this user")
             val secret = d.secret2FA ?: throw IllegalArgumentException("2FA secret not found")
             if (code != getTOTPCode(secret)) throw IllegalArgumentException("Invalid TOTP code")
+            twoFactorChallengeStore.invalidate(challengeToken)
 
             val authDto = AuthenticationDTO()
             authDto.token = generateJWT(d)
@@ -342,28 +363,54 @@ class UserController : BasicController() {
      * @return A Uni that emits a LoginResponseDTO with JWT if validation succeeds
      */
     fun validate2FACode(
+        challengeToken: String,
+        code: String,
+    ): Uni<LoginResponseDTO> =
+        toUni {
+            val challenge =
+                twoFactorChallengeStore.requireValid(
+                    challengeToken,
+                    TwoFactorChallengeStore.Factor.BASIC,
+                )
+            val email = challenge.email
+            val response = complete2FALogin(email, code)
+            twoFactorChallengeStore.invalidate(challengeToken)
+            response
+        }
+
+    /**
+     * Validates a TOTP code during 2FA setup, after the password was already checked.
+     */
+    fun validate2FASetupCode(
         email: String,
         code: String,
     ): Uni<LoginResponseDTO> =
         toUni {
-            twoFactorAuthUC.validateCode(email, code)
-
-            val d =
-                userPersistence.findUserByEmail(email)
-                    ?: throw IllegalArgumentException("User not found")
-            if (!d.using2FA) throw IllegalArgumentException("2FA is not enabled for this user")
-            val secret = d.secret2FA ?: throw IllegalArgumentException("2FA secret not found")
-            if (code != getTOTPCode(secret)) throw IllegalArgumentException("Invalid TOTP code")
-            requireValidatedEmail(d)
-
-            val authDto = AuthenticationDTO()
-            authDto.token = generateJWT(d)
-            authDto.user = userEntityMapper.toEntity(d)
-            val response = LoginResponseDTO()
-            response.authentication = authDto
-            response.requires2FA = false
-            response
+            complete2FALogin(email, code)
         }
+
+    private suspend fun complete2FALogin(
+        email: String,
+        code: String,
+    ): LoginResponseDTO {
+        twoFactorAuthUC.validateCode(email, code)
+
+        val d =
+            userPersistence.findUserByEmail(email)
+                ?: throw IllegalArgumentException("User not found")
+        if (!d.using2FA) throw IllegalArgumentException("2FA is not enabled for this user")
+        val secret = d.secret2FA ?: throw IllegalArgumentException("2FA secret not found")
+        if (code != getTOTPCode(secret)) throw IllegalArgumentException("Invalid TOTP code")
+        requireValidatedEmail(d)
+
+        val authDto = AuthenticationDTO()
+        authDto.token = generateJWT(d)
+        authDto.user = userEntityMapper.toEntity(d)
+        val response = LoginResponseDTO()
+        response.authentication = authDto
+        response.requires2FA = false
+        return response
+    }
 
     /**
      * Starts WebAuthn registration process.
@@ -649,21 +696,44 @@ class UserController : BasicController() {
      * @return A Uni<UserEntity> with updated settings
      */
     fun update2FASettings(
-        email: String,
+        email: String?,
         require2FAForBasicLogin: Boolean,
         require2FAForSocialLogin: Boolean,
         jwtEmail: String,
+        password: String?,
+        totpCode: String?,
     ): Uni<UserEntity> =
         toUni {
-            checkTokenEmail(email, jwtEmail)
+            if (!email.isNullOrBlank()) {
+                checkTokenEmail(email, jwtEmail)
+            }
             val domain =
-                userPersistence.findUserByEmail(email)
+                userPersistence.findUserByEmail(jwtEmail)
                     ?: throw IllegalArgumentException("User not found")
+            confirmSecondFactor(domain, password, totpCode)
             domain.require2FAForBasicLogin = require2FAForBasicLogin
             domain.require2FAForSocialLogin = require2FAForSocialLogin
             val updated = userPersistence.updateUser(domain)
             userEntityMapper.toEntity(updated)
         }
+
+    private fun confirmSecondFactor(
+        user: User,
+        password: String?,
+        totpCode: String?,
+    ) {
+        val passwordOk =
+            !password.isNullOrBlank() &&
+                DigestUtils.sha256Hex(password) == user.password
+        val totpOk =
+            !totpCode.isNullOrBlank() &&
+                user.using2FA &&
+                !user.secret2FA.isNullOrBlank() &&
+                totpCode == getTOTPCode(user.secret2FA!!)
+        if (!passwordOk && !totpOk) {
+            throw IllegalArgumentException("Current password or TOTP code required")
+        }
+    }
 
     /**
      * Extracts the rpId (Relying Party ID) from an origin URL.

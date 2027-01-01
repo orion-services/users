@@ -25,4 +25,6 @@ data class LoginResponseDTO(
     var requires2FA: Boolean = false,
     /** Message for the client. */
     var message: String? = null,
+    /** Single-use challenge required to complete 2FA after the first factor. */
+    var challengeToken: String? = null,
 )
