@@ -30,7 +30,7 @@ object EmailValidationPages {
                 heading = "E-mail validado",
                 body =
                     "Seu endereço de e-mail foi confirmado. " +
-                        "Volte ao VS Code para entrar. Você pode fechar esta aba.",
+                        "Volte à interface web para entrar. Você pode fechar esta aba.",
                 footer = resendHintEmail?.let { "Conta: ${escape(it)}" },
             ),
         )

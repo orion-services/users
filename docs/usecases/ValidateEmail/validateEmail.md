@@ -15,7 +15,7 @@ This use case is responsible for validating a user's email address using a valid
 * The service validates the input data and verifies if the user exists in the system.
 * The service checks if the validation code matches the code sent to the user's email.
 * If the validation code is correct and the user exists, the service marks the email as validated (`emailValid` set to `true`).
-* The service returns a friendly HTML page in Portuguese confirming the e-mail, with the Orion logo. The page tells the user to return to VS Code and that the tab can be closed.
+* The service returns a friendly HTML page in Portuguese confirming the e-mail, with the Orion logo. Registration comes from the web interface, so the page tells the user to return there and that the tab can be closed.
 * Query parameters in the confirmation link are URL-encoded, including e-mails that contain `+`.
 * An optional `returnUrl` is accepted for compatibility with existing confirmation links and is ignored by the page.
 

@@ -65,7 +65,8 @@ class EmailValidationIT {
             .body(containsString("E-mail validado"))
             .body(containsString("https://orion-services.dev/assets/img/icon1.png"))
             .body(containsString("Você pode fechar esta aba"))
-            .body(containsString("Volte ao VS Code para entrar"))
+            .body(containsString("Volte à interface web para entrar"))
+            .body(not(containsString("VS Code")))
             .body(not(containsString("Entrar")))
             .body(not(containsString("violations")))
     }
