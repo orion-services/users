@@ -1,0 +1,4 @@
+[build]
+  base = "docs"
+  command = "bundle exec jekyll build ./_site"
+  publish = "_site"

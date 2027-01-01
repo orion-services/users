@@ -2,7 +2,10 @@
 
 ## Unreleased
 
+- Show the Orion logo on the e-mail confirmation pages, drop the Entrar button that opened the local playground, and tell the user to return to the web interface and close the tab
+- After native-client login, show a completion page that calls VS Code and tells the user the tab can be closed
 - Show the Orion logo on the native-client authorize page and post the login form to the current path so reverse-proxy prefixes keep working
+- Document version 0.0.9 on the docs site and run the Netlify Jekyll build with Bundler on Ruby 3.4
 
 ## 0.0.9
 

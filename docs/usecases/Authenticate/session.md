@@ -7,9 +7,7 @@ nav_order: 2
 
 ## Session, cookies and logout
 
-Until this change, `/users/login` issued a JWT with a **3600 second** lifetime (`smallrye.jwt.new-token.lifespan=3600`) and there was no logout or revocation. A leaked token stayed valid until `exp`.
-
-The current flow:
+In 0.0.9, `/users/login` no longer issues a one-hour token that stays valid until `exp`. The current flow:
 
 * The access token lasts **900 seconds** (15 minutes).
 * Login also returns a rotating `refreshToken` that lasts 7 days.

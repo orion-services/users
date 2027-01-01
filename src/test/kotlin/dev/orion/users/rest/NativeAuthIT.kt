@@ -63,9 +63,10 @@ class NativeAuthIT {
             .body(containsString("Entrar"))
             .body(containsString("https://orion-services.dev/assets/img/icon1.png"))
             .body(containsString("action=\"authorize\""))
+            .body(containsString("Você pode fechar esta aba"))
             .body(not(containsString("action=\"/oauth/authorize\"")))
 
-        val location =
+        val completion =
             given()
                 .redirects()
                 .follow(false)
@@ -79,10 +80,13 @@ class NativeAuthIT {
                 .param("password", password)
                 .post("/oauth/authorize")
                 .then()
-                .statusCode(303)
+                .statusCode(200)
+                .body(containsString("Login concluído"))
+                .body(containsString("O VS Code foi chamado. Você pode fechar esta aba."))
                 .extract()
-                .header("Location")
+                .asString()
 
+        val location = callbackUrl(completion)
         assertTrue(location.startsWith("$redirectUri?"))
         val params = query(location)
         assertTrue(params["state"] == "xyz")
@@ -142,7 +146,7 @@ class NativeAuthIT {
 
         val email = "orion.native.verifier@test.com"
         createConfirmedUser("Orion Native Verifier", email)
-        val location =
+        val completion =
             given()
                 .redirects()
                 .follow(false)
@@ -155,10 +159,10 @@ class NativeAuthIT {
                 .param("password", password)
                 .post("/oauth/authorize")
                 .then()
-                .statusCode(303)
+                .statusCode(200)
                 .extract()
-                .header("Location")
-        val code = query(location)["code"] ?: throw AssertionError("missing code")
+                .asString()
+        val code = query(callbackUrl(completion))["code"] ?: throw AssertionError("missing code")
 
         given()
             .param("grant_type", "authorization_code")
@@ -174,6 +178,24 @@ class NativeAuthIT {
     private fun challenge(verifier: String): String {
         val digest = MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray(Charsets.US_ASCII))
         return Base64.getUrlEncoder().withoutPadding().encodeToString(digest)
+    }
+
+    private fun callbackUrl(html: String): String {
+        val marker = "href=\""
+        var from = 0
+        while (true) {
+            val start = html.indexOf(marker, from)
+            if (start < 0) {
+                throw AssertionError("missing callback link")
+            }
+            val valueStart = start + marker.length
+            val end = html.indexOf('"', valueStart)
+            val value = html.substring(valueStart, end).replace("&amp;", "&")
+            if (value.contains("code=")) {
+                return value
+            }
+            from = end + 1
+        }
     }
 
     private fun query(location: String): Map<String, String> {

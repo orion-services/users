@@ -70,18 +70,6 @@ class AuthenticationWS {
     @Context
     private lateinit var httpRequest: HttpServerRequest
 
-    @ConfigProperty(name = "users.email.return-url", defaultValue = "http://localhost:8080/test")
-    lateinit var emailReturnUrl: String
-
-    @ConfigProperty(
-        name = "users.email.return-url-allowlist",
-        defaultValue = "http://localhost:8080/test,http://localhost:5173",
-    )
-    lateinit var emailReturnUrlAllowlist: String
-
-    @ConfigProperty(name = "users.email.resend-url", defaultValue = "http://localhost:8080/test")
-    lateinit var emailResendUrl: String
-
     @Inject
     private lateinit var sessionCookies: dev.orion.users.frameworks.rest.SessionCookies
 
@@ -254,26 +242,19 @@ class AuthenticationWS {
         @QueryParam("email") @NotEmpty email: String,
         @QueryParam("code") @NotEmpty code: String,
         @QueryParam("returnUrl") returnUrl: String?,
-    ): Uni<Response> {
-        val resolvedReturnUrl =
-            EmailValidationPages.resolveReturnUrl(
-                returnUrl,
-                emailReturnUrl,
-                emailReturnUrlAllowlist,
-            )
-        return controller
+    ): Uni<Response> =
+        controller
             .validateEmail(email, code)
             .onItem()
             .ifNotNull()
-            .transform { EmailValidationPages.success(resolvedReturnUrl, email) }
+            .transform { EmailValidationPages.success(email) }
             .onItem()
             .ifNull()
-            .continueWith { EmailValidationPages.error(resolvedReturnUrl, emailResendUrl) }
+            .continueWith { EmailValidationPages.error() }
             .onFailure()
             .recoverWithItem { _: Throwable ->
-                EmailValidationPages.error(resolvedReturnUrl, emailResendUrl)
+                EmailValidationPages.error()
             }
-    }
 
     /**
      * Resends the e-mail validation link. Always returns HTTP 204 for a
