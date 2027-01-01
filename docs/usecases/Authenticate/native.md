@@ -26,7 +26,7 @@ GET /oauth/authorize
   &state=<random>
 ```
 
-3. The user signs in on the HTML page, including 2FA when the account requires it. Password managers and the browser session stay in the browser.
+3. The user signs in on the HTML page, including 2FA when the account requires it. The form posts back to the same authorize path, so a reverse-proxy prefix such as `/orion-users` keeps working. Password managers and the browser session stay in the browser.
 4. Orion Users redirects to the registered URI with `code` and the original `state`.
 5. The client exchanges the code:
 

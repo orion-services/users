@@ -1,5 +1,9 @@
 # Users change Log
 
+## Unreleased
+
+- Show the Orion logo on the native-client authorize page and post the login form to the current path so reverse-proxy prefixes keep working
+
 ## 0.0.9
 
 - Limit failed login and 2FA attempts per account and IP, returning HTTP 429 with `Retry-After`
