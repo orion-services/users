@@ -149,6 +149,7 @@ class UserPersistenceAdapter
             entity.secret2FA = domain.secret2FA
             entity.require2FAForBasicLogin = domain.require2FAForBasicLogin
             entity.require2FAForSocialLogin = domain.require2FAForSocialLogin
+            entity.sessionVersion = domain.sessionVersion
         }
 
         private fun createUserEntity(u: UserEntity): Uni<UserEntity> =

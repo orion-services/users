@@ -97,27 +97,67 @@ open class BasicController {
      * @return Returns the JWT
      */
     fun generateJWT(user: UserEntity): String =
-        Jwt
-            .issuer(issuer)
-            .upn(user.email)
-            .groups(user.getRoleList().toSet())
-            .claim(Claims.c_hash, user.hash)
-            .claim("name", user.name)
-            .claim(Claims.email, user.email)
-            .claim("emailValid", user.emailValid)
-            .sign()
+        generateJWT(
+            user,
+            java.util.UUID
+                .randomUUID()
+                .toString(),
+            null,
+        )
+
+    fun generateJWT(
+        user: UserEntity,
+        jti: String,
+        lifespanSeconds: Long?,
+    ): String {
+        val builder =
+            Jwt
+                .issuer(issuer)
+                .upn(user.email)
+                .groups(user.getRoleList().toSet())
+                .claim(Claims.c_hash, user.hash)
+                .claim("name", user.name)
+                .claim(Claims.email, user.email)
+                .claim("emailValid", user.emailValid)
+                .claim("sessionVersion", user.sessionVersion)
+                .claim(Claims.jti.name, jti)
+        if (lifespanSeconds != null) {
+            builder.expiresIn(lifespanSeconds)
+        }
+        return builder.sign()
+    }
 
     /** JWT from domain user (same claims as entity). */
     fun generateJWT(user: DomainUser): String =
-        Jwt
-            .issuer(issuer)
-            .upn(user.email)
-            .groups(user.getRoleList().toSet())
-            .claim(Claims.c_hash, user.hash)
-            .claim("name", user.name)
-            .claim(Claims.email, user.email)
-            .claim("emailValid", user.emailValid)
-            .sign()
+        generateJWT(
+            user,
+            java.util.UUID
+                .randomUUID()
+                .toString(),
+            null,
+        )
+
+    fun generateJWT(
+        user: DomainUser,
+        jti: String,
+        lifespanSeconds: Long?,
+    ): String {
+        val builder =
+            Jwt
+                .issuer(issuer)
+                .upn(user.email)
+                .groups(user.getRoleList().toSet())
+                .claim(Claims.c_hash, user.hash)
+                .claim("name", user.name)
+                .claim(Claims.email, user.email)
+                .claim("emailValid", user.emailValid)
+                .claim("sessionVersion", user.sessionVersion)
+                .claim(Claims.jti.name, jti)
+        if (lifespanSeconds != null) {
+            builder.expiresIn(lifespanSeconds)
+        }
+        return builder.sign()
+    }
 
     /**
      * Verifies if the e-mail from the jwt is the same from request.

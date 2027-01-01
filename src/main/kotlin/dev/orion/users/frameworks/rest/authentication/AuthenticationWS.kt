@@ -81,6 +81,9 @@ class AuthenticationWS {
     @ConfigProperty(name = "users.email.resend-url", defaultValue = "http://localhost:8080/test")
     lateinit var emailResendUrl: String
 
+    @Inject
+    private lateinit var sessionCookies: dev.orion.users.frameworks.rest.SessionCookies
+
     /**
      * @deprecated This method is deprecated and will be removed in a future
      * release. Please, use the login method instead.
@@ -141,6 +144,7 @@ class AuthenticationWS {
     fun login(
         @RestForm @NotEmpty @Email email: String,
         @RestForm @NotEmpty password: String,
+        @RestForm session: String?,
     ): Uni<Response> {
         val ip = ClientAddress.from(httpRequest)
         limiter.check(LoginAttemptLimiter.Kind.LOGIN, ip, email)
@@ -150,8 +154,7 @@ class AuthenticationWS {
                 .onItem()
                 .transform { response ->
                     limiter.recordSuccess(LoginAttemptLimiter.Kind.LOGIN, ip, email)
-                    // Always return LoginResponseDTO complete
-                    Response.ok(response).build()
+                    sessionResponse(response, session)
                 }.onFailure()
                 .transform { e ->
                     recordAuthFailure(LoginAttemptLimiter.Kind.LOGIN, ip, email, e)
@@ -322,6 +325,20 @@ class AuthenticationWS {
                 val message = e.message ?: "Unknown error"
                 throw ServiceException(message, Response.Status.BAD_REQUEST)
             }
+
+    private fun sessionResponse(
+        body: dev.orion.users.adapters.presenters.LoginResponseDTO,
+        session: String?,
+    ): Response {
+        val builder = Response.ok(body)
+        val authentication = body.authentication
+        if (session == "cookie" && authentication?.token != null && authentication.refreshToken != null) {
+            sessionCookies.issue(authentication.token!!, authentication.refreshToken!!).forEach {
+                builder.cookie(it)
+            }
+        }
+        return builder.build()
+    }
 
     private fun <T> withDelay(
         kind: LoginAttemptLimiter.Kind,

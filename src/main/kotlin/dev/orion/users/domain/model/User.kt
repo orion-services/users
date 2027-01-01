@@ -57,6 +57,9 @@ class User {
     /** Controls if 2FA is required for social login (Google OAuth). */
     var require2FAForSocialLogin: Boolean = false
 
+    /** Incremented to invalidate every access token issued before the bump. */
+    var sessionVersion: Int = 0
+
     init {
         this.hash = UUID.randomUUID().toString()
         this.roles = mutableListOf()

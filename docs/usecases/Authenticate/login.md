@@ -125,7 +125,7 @@ In this case, the client should:
 
 **When `requires2FA` is `false`:**
 - Use the `token` from `authentication.token` for subsequent authenticated requests
-- Store the token securely (e.g., in localStorage or httpOnly cookie)
+- Store the token securely. Browser clients should request `session=cookie` and keep the access token in the HttpOnly cookie instead of `localStorage`. See [Session and Logout](session.md).
 - Include the token in the `Authorization` header as `Bearer {token}`
 
 **When `requires2FA` is `true`:**

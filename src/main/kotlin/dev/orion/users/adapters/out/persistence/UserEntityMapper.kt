@@ -38,6 +38,7 @@ class UserEntityMapper {
         u.secret2FA = entity.secret2FA
         u.require2FAForBasicLogin = entity.require2FAForBasicLogin
         u.require2FAForSocialLogin = entity.require2FAForSocialLogin
+        u.sessionVersion = entity.sessionVersion
         u.roles.clear()
         entity.roles.forEach { re -> u.addRole(Role(name = re.name)) }
         return u
@@ -60,6 +61,7 @@ class UserEntityMapper {
         e.secret2FA = domain.secret2FA
         e.require2FAForBasicLogin = domain.require2FAForBasicLogin
         e.require2FAForSocialLogin = domain.require2FAForSocialLogin
+        e.sessionVersion = domain.sessionVersion
         e.roles = mutableListOf()
         return e
     }

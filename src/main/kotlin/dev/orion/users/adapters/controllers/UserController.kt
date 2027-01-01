@@ -33,6 +33,7 @@ import dev.orion.users.application.port.out.UserPersistencePort
 import dev.orion.users.domain.model.EmailNotValidatedException
 import dev.orion.users.domain.model.User
 import dev.orion.users.frameworks.mail.MailTemplate
+import dev.orion.users.frameworks.rest.SessionService
 import dev.orion.users.frameworks.rest.TwoFactorChallengeStore
 import io.quarkus.hibernate.reactive.panache.common.WithSession
 import io.smallrye.mutiny.Uni
@@ -82,6 +83,9 @@ class UserController : BasicController() {
 
     @Inject
     lateinit var twoFactorChallengeStore: TwoFactorChallengeStore
+
+    @Inject
+    lateinit var sessionService: SessionService
 
     private val objectMapper = ObjectMapper()
 
@@ -185,10 +189,7 @@ class UserController : BasicController() {
                         TwoFactorChallengeStore.Factor.BASIC,
                     )
             } else {
-                val dto = AuthenticationDTO()
-                dto.token = generateJWT(domain)
-                dto.user = userEntityMapper.toEntity(domain)
-                response.authentication = dto
+                response.authentication = sessionService.issue(domain)
                 response.requires2FA = false
             }
             response
@@ -253,10 +254,7 @@ class UserController : BasicController() {
                             TwoFactorChallengeStore.Factor.SOCIAL,
                         )
                 } else {
-                    val dto = AuthenticationDTO()
-                    dto.token = generateJWT(existingDomain)
-                    dto.user = userEntityMapper.toEntity(existingDomain)
-                    response.authentication = dto
+                    response.authentication = sessionService.issue(existingDomain)
                     response.requires2FA = false
                 }
                 response
@@ -269,10 +267,7 @@ class UserController : BasicController() {
                 val newDomain = userPersistence.createUser(newUser)
 
                 val response = LoginResponseDTO()
-                val dto = AuthenticationDTO()
-                dto.token = generateJWT(newDomain)
-                dto.user = userEntityMapper.toEntity(newDomain)
-                response.authentication = dto
+                response.authentication = sessionService.issue(newDomain)
                 response.requires2FA = false
                 response
             }
@@ -346,11 +341,8 @@ class UserController : BasicController() {
             if (code != getTOTPCode(secret)) throw IllegalArgumentException("Invalid TOTP code")
             twoFactorChallengeStore.invalidate(challengeToken)
 
-            val authDto = AuthenticationDTO()
-            authDto.token = generateJWT(d)
-            authDto.user = userEntityMapper.toEntity(d)
             val response = LoginResponseDTO()
-            response.authentication = authDto
+            response.authentication = sessionService.issue(d)
             response.requires2FA = false
             response
         }
@@ -403,11 +395,8 @@ class UserController : BasicController() {
         if (code != getTOTPCode(secret)) throw IllegalArgumentException("Invalid TOTP code")
         requireValidatedEmail(d)
 
-        val authDto = AuthenticationDTO()
-        authDto.token = generateJWT(d)
-        authDto.user = userEntityMapper.toEntity(d)
         val response = LoginResponseDTO()
-        response.authentication = authDto
+        response.authentication = sessionService.issue(d)
         response.requires2FA = false
         return response
     }
@@ -566,12 +555,8 @@ class UserController : BasicController() {
             webAuthnCredentialRepository.saveCredential(credential).awaitSuspending()
             requireValidatedEmail(user)
 
-            val authDto = AuthenticationDTO()
-            authDto.token = generateJWT(user)
-            authDto.user = userEntityMapper.toEntity(user)
-
             val loginResponse = LoginResponseDTO()
-            loginResponse.authentication = authDto
+            loginResponse.authentication = sessionService.issue(user)
             loginResponse.requires2FA = false
             loginResponse
         }
@@ -664,15 +649,15 @@ class UserController : BasicController() {
             }
 
             val response = LoginResponseDTO()
-            val dto = AuthenticationDTO()
-            dto.user = userEntityMapper.toEntity(userDomain)
             if (userDomain.emailValid) {
-                dto.token = generateJWT(userDomain)
+                response.authentication = sessionService.issue(userDomain)
             } else {
+                val dto = AuthenticationDTO()
+                dto.user = userEntityMapper.toEntity(userDomain)
                 dto.token = null
+                response.authentication = dto
                 response.message = EmailNotValidatedException.MESSAGE
             }
-            response.authentication = dto
             response.requires2FA = false
             response
         }
