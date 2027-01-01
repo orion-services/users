@@ -123,6 +123,7 @@ The service provides the following endpoints:
 - `POST /users/authenticate` - **(Deprecated)** Authenticate a user. Returns JWT token as plain text. Use `/users/login` instead. Requires a confirmed e-mail.
 - `POST /users/refresh` - Rotate the refresh token and issue a new access token.
 - `POST /users/logout` - Revoke the refresh session and the current access token.
+- `GET /oauth/authorize` and `POST /oauth/token` - Browser login for native clients using Authorization Code + PKCE. See [native client login](docs/usecases/Authenticate/native.md).
 
 ### Email Validation
 

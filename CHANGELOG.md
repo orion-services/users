@@ -8,6 +8,7 @@
 - Issue 15-minute access tokens with rotating refresh tokens, optional HttpOnly cookies, and logout revocation
 - Replace password recovery with a uniform response and a one-time reset link that invalidates sessions
 - Restrict CORS to an explicit origin list, hide OpenAPI in production, limit the dashboard to admins, and return generic JSON errors
+- Add Authorization Code + PKCE browser login for native clients, with short-lived access tokens and refresh tokens
 
 ## 0.0.8
 
