@@ -59,6 +59,7 @@ object NativeAuthPages {
               <meta charset="UTF-8">
               <meta name="viewport" content="width=device-width, initial-scale=1.0">
               <title>Entrar no Orion Users</title>
+              <link rel="icon" href="$LOGO_URL">
             </head>
             <body style="margin:0;background:#f4f7fa;font-family:Arial,Helvetica,sans-serif;color:#172b4d;">
               <table role="presentation" width="100%" style="min-height:100vh;">
@@ -67,12 +68,16 @@ object NativeAuthPages {
                     <table role="presentation" width="100%" style="max-width:420px;background:#fff;border-radius:12px;padding:28px;">
                       <tr>
                         <td>
+                          <p style="margin:0 0 16px;text-align:center;">
+                            <img src="$LOGO_URL" alt="Orion Services" width="96" height="96"
+                                 style="display:inline-block;width:96px;height:auto;border:0;">
+                          </p>
                           <h1 style="margin:0 0 12px;color:#002b50;font-size:24px;text-align:center;">Entrar</h1>
                           <p style="margin:0 0 16px;text-align:center;color:#44546f;">
                             O cliente nativo vai receber o resultado depois deste login.
                           </p>
                           $errorHtml
-                          <form method="post" action="/oauth/authorize">
+                          <form method="post" action="authorize">
                             <input type="hidden" name="response_type" value="code">
                             <input type="hidden" name="client_id" value="${escape(clientId)}">
                             <input type="hidden" name="redirect_uri" value="${escape(redirectUri)}">
@@ -103,13 +108,18 @@ object NativeAuthPages {
             .entity(
                 """
                 <!DOCTYPE html>
-                <html lang="pt-BR"><head><meta charset="UTF-8"><title>Não foi possível entrar</title></head>
-                <body style="font-family:Arial,Helvetica,sans-serif;padding:32px;">
+                <html lang="pt-BR"><head><meta charset="UTF-8"><title>Não foi possível entrar</title>
+                <link rel="icon" href="$LOGO_URL"></head>
+                <body style="font-family:Arial,Helvetica,sans-serif;padding:32px;text-align:center;background:#f4f7fa;color:#172b4d;">
+                  <img src="$LOGO_URL" alt="Orion Services" width="96" height="96"
+                       style="display:inline-block;width:96px;height:auto;border:0;">
                   <h1>Não foi possível entrar</h1>
                   <p>${escape(message)}</p>
                 </body></html>
                 """.trimIndent(),
             ).build()
+
+    private const val LOGO_URL = "https://orion-services.dev/assets/img/icon1.png"
 
     private fun escape(value: String): String =
         value

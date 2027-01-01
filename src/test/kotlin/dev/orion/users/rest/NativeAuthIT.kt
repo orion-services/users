@@ -26,6 +26,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import org.hamcrest.CoreMatchers.containsString
+import org.hamcrest.CoreMatchers.not
 import org.hamcrest.CoreMatchers.notNullValue
 import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -60,6 +61,9 @@ class NativeAuthIT {
             .then()
             .statusCode(200)
             .body(containsString("Entrar"))
+            .body(containsString("https://orion-services.dev/assets/img/icon1.png"))
+            .body(containsString("action=\"authorize\""))
+            .body(not(containsString("action=\"/oauth/authorize\"")))
 
         val location =
             given()
