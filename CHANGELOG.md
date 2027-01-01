@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Show the Orion logo on the e-mail confirmation pages, drop the Entrar button that opened the local playground, and tell the user the tab can be closed after VS Code is called
+- After native-client login, show a completion page that calls VS Code and tells the user the tab can be closed
 - Show the Orion logo on the native-client authorize page and post the login form to the current path so reverse-proxy prefixes keep working
 
 ## 0.0.9

@@ -42,7 +42,6 @@ import jakarta.ws.rs.core.Response
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import java.net.URI
 
 /**
  * Browser login for native clients using Authorization Code + PKCE.
@@ -223,7 +222,7 @@ class NativeAuthWS {
     ): Response {
         val account = email ?: throw IllegalArgumentException("Invalid credentials")
         val issued = nativeAuth.issueCode(clientId, redirectUri, codeChallenge, account)
-        return Response.seeOther(URI(nativeAuth.redirectWithCode(redirectUri, issued, state))).build()
+        return NativeAuthPages.completed(nativeAuth.redirectWithCode(redirectUri, issued, state))
     }
 
     private fun <T> toUni(block: suspend () -> T): Uni<T> =

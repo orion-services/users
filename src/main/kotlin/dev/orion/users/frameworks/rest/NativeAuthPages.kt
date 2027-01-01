@@ -74,7 +74,7 @@ object NativeAuthPages {
                           </p>
                           <h1 style="margin:0 0 12px;color:#002b50;font-size:24px;text-align:center;">Entrar</h1>
                           <p style="margin:0 0 16px;text-align:center;color:#44546f;">
-                            O cliente nativo vai receber o resultado depois deste login.
+                            Depois de entrar, o VS Code será chamado. Você pode fechar esta aba.
                           </p>
                           $errorHtml
                           <form method="post" action="authorize">
@@ -89,6 +89,47 @@ object NativeAuthPages {
                               Continuar
                             </button>
                           </form>
+                        </td>
+                      </tr>
+                    </table>
+                  </td>
+                </tr>
+              </table>
+            </body>
+            </html>
+            """.trimIndent()
+        return Response.ok(html).type("${MediaType.TEXT_HTML};charset=UTF-8").build()
+    }
+
+    fun completed(redirectUrl: String): Response {
+        val safeUrl = escape(redirectUrl)
+        val html =
+            """
+            <!DOCTYPE html>
+            <html lang="pt-BR">
+            <head>
+              <meta charset="UTF-8">
+              <meta name="viewport" content="width=device-width, initial-scale=1.0">
+              <meta http-equiv="refresh" content="0;url=$safeUrl">
+              <title>Login concluído</title>
+              <link rel="icon" href="$LOGO_URL">
+            </head>
+            <body style="margin:0;background:#f4f7fa;font-family:Arial,Helvetica,sans-serif;color:#172b4d;">
+              <table role="presentation" width="100%" style="min-height:100vh;">
+                <tr>
+                  <td align="center" style="padding:32px 16px;">
+                    <table role="presentation" width="100%" style="max-width:420px;background:#fff;border-radius:12px;padding:28px;">
+                      <tr>
+                        <td style="text-align:center;">
+                          <img src="$LOGO_URL" alt="Orion Services" width="96" height="96"
+                               style="display:inline-block;width:96px;height:auto;border:0;">
+                          <h1 style="margin:16px 0 12px;color:#002b50;font-size:24px;">Login concluído</h1>
+                          <p style="margin:0 0 16px;color:#44546f;">
+                            O VS Code foi chamado. Você pode fechar esta aba.
+                          </p>
+                          <p style="margin:0;">
+                            <a href="$safeUrl" style="color:#005ea8;">Abrir o VS Code</a>
+                          </p>
                         </td>
                       </tr>
                     </table>

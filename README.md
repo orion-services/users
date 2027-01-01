@@ -127,7 +127,7 @@ The service provides the following endpoints:
 
 ### Email Validation
 
-- `GET /users/validateEmail` - Validate user email with validation code sent via email. Query parameters: `email`, `code` and optional `returnUrl`. Returns a friendly HTML page. Confirmation links URL-encode the e-mail.
+- `GET /users/validateEmail` - Validate user email with validation code sent via email. Query parameters: `email`, `code` and optional `returnUrl`. Returns a friendly HTML page with the Orion logo. Confirmation links URL-encode the e-mail.
 - `POST /users/resendValidationEmail` - Resend the validation e-mail for a pending account. Always returns HTTP 204 for a well-formed address, whether or not the account exists or is already confirmed. Malformed e-mail returns HTTP 400.
 
 ### Password Recovery

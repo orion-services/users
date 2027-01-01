@@ -63,7 +63,10 @@ class EmailValidationIT {
             .then()
             .statusCode(200)
             .body(containsString("E-mail validado"))
-            .body(containsString("Entrar"))
+            .body(containsString("https://orion-services.dev/assets/img/icon1.png"))
+            .body(containsString("Você pode fechar esta aba"))
+            .body(containsString("Volte ao VS Code para entrar"))
+            .body(not(containsString("Entrar")))
             .body(not(containsString("violations")))
     }
 
@@ -76,12 +79,13 @@ class EmailValidationIT {
             .then()
             .statusCode(400)
             .body(containsString("Não foi possível validar o e-mail"))
+            .body(containsString("https://orion-services.dev/assets/img/icon1.png"))
             .body(not(containsString("violations")))
             .body(not(containsString("Invalid e-mail or code")))
     }
 
     @Test
-    fun rejectsReturnUrlOutsideAllowlist() {
+    fun confirmationPageDoesNotFollowReturnUrl() {
         val email = "orion.returnurl@test.com"
         given()
             .param("name", "Orion Return Url")
@@ -101,8 +105,10 @@ class EmailValidationIT {
             .get("/users/validateEmail")
             .then()
             .statusCode(200)
-            .body(containsString("http://localhost:8080/test"))
+            .body(containsString("E-mail validado"))
             .body(not(containsString("evil.example")))
+            .body(not(containsString("http://localhost:8080/test")))
+            .body(not(containsString("Entrar")))
     }
 
     private fun extractLink(html: String): String {
