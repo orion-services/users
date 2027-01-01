@@ -12,7 +12,7 @@ This document provides comprehensive instructions for running the Orion Users se
 
 ### Prerequisites
 
-- **Java 21** or higher
+- **Java 25** or higher
 - **Maven** (or use the included `mvnw` wrapper)
 - **Database**: PostgreSQL
 - **Node.js 18+** (for Playground frontend development)
