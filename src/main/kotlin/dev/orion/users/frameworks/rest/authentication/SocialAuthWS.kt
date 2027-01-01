@@ -16,10 +16,14 @@
 package dev.orion.users.frameworks.rest.authentication
 
 import dev.orion.users.adapters.controllers.UserController
+import dev.orion.users.frameworks.rest.ClientAddress
+import dev.orion.users.frameworks.rest.LoginAttemptLimiter
+import dev.orion.users.frameworks.rest.RateLimitedException
 import dev.orion.users.frameworks.rest.ServiceException
 import io.quarkus.hibernate.reactive.panache.common.WithSession
 import io.smallrye.mutiny.Uni
 import io.vertx.core.Vertx
+import io.vertx.core.http.HttpServerRequest
 import io.vertx.ext.web.client.WebClient
 import io.vertx.ext.web.client.WebClientOptions
 import jakarta.annotation.security.PermitAll
@@ -30,6 +34,7 @@ import jakarta.ws.rs.Consumes
 import jakarta.ws.rs.POST
 import jakarta.ws.rs.Path
 import jakarta.ws.rs.Produces
+import jakarta.ws.rs.core.Context
 import jakarta.ws.rs.core.MediaType
 import jakarta.ws.rs.core.Response
 import org.eclipse.microprofile.faulttolerance.Retry
@@ -51,6 +56,14 @@ class SocialAuthWS {
     /** Business logic of the system. */
     @Inject
     private lateinit var controller: UserController
+
+    /** Sliding-window limiter for 2FA attempts. */
+    @Inject
+    private lateinit var limiter: LoginAttemptLimiter
+
+    /** Incoming HTTP request, used to resolve the client IP. */
+    @Context
+    private lateinit var httpRequest: HttpServerRequest
 
     /** Vertx instance for reactive HTTP client. */
     @Inject
@@ -108,21 +121,27 @@ class SocialAuthWS {
     @PermitAll
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    @Retry(maxRetries = 1, delay = 2000)
     fun loginWithGoogle2FA(
         @RestForm @NotEmpty @Email email: String,
         @RestForm @NotEmpty code: String,
-    ): Uni<Response> =
-        controller
+    ): Uni<Response> {
+        val ip = ClientAddress.from(httpRequest)
+        limiter.check(LoginAttemptLimiter.Kind.TWO_FACTOR, ip, email)
+        return controller
             .validateSocialLogin2FA(email, code)
             .onItem()
             .transform { response ->
+                limiter.recordSuccess(LoginAttemptLimiter.Kind.TWO_FACTOR, ip, email)
                 Response.ok(response).build()
             }.onFailure()
             .transform { e ->
+                if (e !is RateLimitedException) {
+                    limiter.recordFailure(LoginAttemptLimiter.Kind.TWO_FACTOR, ip, email)
+                }
                 val message = e.message ?: "Invalid TOTP code"
                 ServiceException(message, Response.Status.UNAUTHORIZED)
             }
+    }
 
     /**
      * Validates Google ID token or access token and extracts user information.

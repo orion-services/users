@@ -136,3 +136,5 @@ In this case, the client should:
 
 RESTful Web Service layer will return HTTP 401 (Unauthorized) if the user does not exist or the password is incorrect. If the password is correct but the e-mail is not confirmed, the service returns HTTP 403 (Forbidden) with the message `Email not validated` and no token. If the request is invalid, for example, without the required parameters, the service will return HTTP 400 (Bad Request). The same 403 rule applies to `/users/login/2fa` and to the deprecated `/users/authenticate` endpoint.
 
+Failed password attempts are limited per account and per client IP in a sliding window (defaults: 5 per account and 20 per IP in 15 minutes). Failed 2FA codes use a stricter limit (3 per account and 10 per IP). After the limit, the service returns HTTP 429 with a `Retry-After` header and logs the blocked attempt. The account unlocks when the window expires.
+

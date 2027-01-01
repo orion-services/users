@@ -1,5 +1,9 @@
 # Users change Log
 
+## Unreleased
+
+- Limit failed login and 2FA attempts per account and IP, returning HTTP 429 with `Retry-After`
+
 ## 0.0.8
 
 - Require a confirmed e-mail before issuing a JWT

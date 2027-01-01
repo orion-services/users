@@ -118,8 +118,8 @@ The service provides the following endpoints:
 
 ### Authentication
 
-- `POST /users/login` - Authenticate a user with email and password. Returns LoginResponseDTO. If user has 2FA enabled and `require2FAForBasicLogin` is true, returns `requires2FA: true` indicating that 2FA code is required. If the password is correct but the e-mail is not confirmed, returns HTTP 403 (`Email not validated`) and no token.
-- `POST /users/login/2fa` - Authenticate with 2FA code after initial login. Returns LoginResponseDTO with JWT token. Requires a confirmed e-mail.
+- `POST /users/login` - Authenticate a user with email and password. Returns LoginResponseDTO. If user has 2FA enabled and `require2FAForBasicLogin` is true, returns `requires2FA: true` indicating that 2FA code is required. If the password is correct but the e-mail is not confirmed, returns HTTP 403 (`Email not validated`) and no token. Failed attempts are rate-limited per account and IP (HTTP 429 with `Retry-After`).
+- `POST /users/login/2fa` - Authenticate with 2FA code after initial login. Returns LoginResponseDTO with JWT token. Requires a confirmed e-mail. Failed codes are rate-limited more strictly than password attempts.
 - `POST /users/authenticate` - **(Deprecated)** Authenticate a user. Returns JWT token as plain text. Use `/users/login` instead. Requires a confirmed e-mail.
 
 ### Email Validation

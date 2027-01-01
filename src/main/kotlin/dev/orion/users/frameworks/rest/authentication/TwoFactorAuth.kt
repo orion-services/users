@@ -16,10 +16,14 @@
 package dev.orion.users.frameworks.rest.authentication
 
 import dev.orion.users.adapters.controllers.UserController
+import dev.orion.users.frameworks.rest.ClientAddress
+import dev.orion.users.frameworks.rest.LoginAttemptLimiter
+import dev.orion.users.frameworks.rest.RateLimitedException
 import dev.orion.users.frameworks.rest.ServiceException
 import dev.orion.users.frameworks.rest.authenticationFailure
 import io.quarkus.hibernate.reactive.panache.common.WithSession
 import io.smallrye.mutiny.Uni
+import io.vertx.core.http.HttpServerRequest
 import jakarta.annotation.security.PermitAll
 import jakarta.inject.Inject
 import jakarta.validation.constraints.Email
@@ -28,10 +32,12 @@ import jakarta.ws.rs.Consumes
 import jakarta.ws.rs.POST
 import jakarta.ws.rs.Path
 import jakarta.ws.rs.Produces
+import jakarta.ws.rs.core.Context
 import jakarta.ws.rs.core.MediaType
 import jakarta.ws.rs.core.Response
 import org.eclipse.microprofile.faulttolerance.Retry
 import org.jboss.resteasy.reactive.RestForm
+import java.time.Duration
 
 /**
  * Two Factor Authentication Web Service.
@@ -47,6 +53,14 @@ class TwoFactorAuth {
     /** Business logic of the system. */
     @Inject
     private lateinit var controller: UserController
+
+    /** Sliding-window limiter for 2FA attempts. */
+    @Inject
+    private lateinit var limiter: LoginAttemptLimiter
+
+    /** Incoming HTTP request, used to resolve the client IP. */
+    @Context
+    private lateinit var httpRequest: HttpServerRequest
 
     /**
      * Generates a QR code for 2FA setup.
@@ -93,18 +107,36 @@ class TwoFactorAuth {
     @PermitAll
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    @Retry(maxRetries = 1, delay = 2000)
     fun validateCode(
         @RestForm @NotEmpty @Email email: String,
         @RestForm @NotEmpty code: String,
-    ): Uni<Response> =
-        controller
-            .validate2FACode(email, code)
+    ): Uni<Response> {
+        val ip = ClientAddress.from(httpRequest)
+        limiter.check(LoginAttemptLimiter.Kind.TWO_FACTOR, ip, email)
+        val delayMs = limiter.delayMillis(LoginAttemptLimiter.Kind.TWO_FACTOR, ip, email)
+        val validation =
+            controller
+                .validate2FACode(email, code)
+                .onItem()
+                .transform { response ->
+                    limiter.recordSuccess(LoginAttemptLimiter.Kind.TWO_FACTOR, ip, email)
+                    Response.ok(response).build()
+                }.onFailure()
+                .transform { e ->
+                    if (e !is RateLimitedException) {
+                        limiter.recordFailure(LoginAttemptLimiter.Kind.TWO_FACTOR, ip, email)
+                    }
+                    authenticationFailure(e, "Invalid TOTP code")
+                }
+        if (delayMs <= 0) {
+            return validation
+        }
+        return Uni
+            .createFrom()
+            .voidItem()
             .onItem()
-            .transform { response ->
-                Response.ok(response).build()
-            }.onFailure()
-            .transform { e ->
-                authenticationFailure(e, "Invalid TOTP code")
-            }
+            .delayIt()
+            .by(Duration.ofMillis(delayMs))
+            .chain { _ -> validation }
+    }
 }
